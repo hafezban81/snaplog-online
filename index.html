@@ -140,6 +140,14 @@ main{max-width:980px;margin:0 auto;padding:12px 12px 90px}
 .fold.over{background:rgba(37,99,235,.12);outline:2px dashed #2563eb}
 .fhead{cursor:pointer;display:flex;justify-content:space-between;font-weight:600;margin:12px 2px 6px;color:var(--ink)}
 .fempty{color:var(--mute);font-size:13px;text-align:center;padding:12px;border:1px dashed #bbb;border-radius:10px;margin:4px 0 8px}
+.archlink{display:flex;align-items:center;width:100%;margin:16px 0 0;padding:12px 14px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:inherit;font-weight:600;color:var(--ink);text-align:left}
+.archlink:active{background:#e8eef8}
+.archrow{display:block;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.archrow .pn{font-size:15px;font-weight:600}
+.archrow .pm{font-size:12px;color:var(--mute);margin-top:2px;display:flex;justify-content:space-between;gap:8px}
+.archrow .acts{margin-top:8px}
+.psum{flex:1}
+@media(max-width:720px){.psum{flex:1 0 100%}}
 .card.prow.proj{user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .card.dragging{opacity:.35}
 .card.ins-before{box-shadow:0 -3px 0 #2563eb}
@@ -273,7 +281,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-04.1";
+const APP_VER="2026-12-04.2";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -285,7 +293,8 @@ const iname=i=>(i&&i.name)||"(unnamed item)";
 const kname=k=>k==="before"?cfg.bl:k==="after"?cfg.al:cfg.xlabel;
 const DEF_LABELS={bl:"Before",al:"After",xl:"Additional photos"};
 const FOLDERS=["AutoCity","AutoCare","Ang Mo Kio Park 1","Sin Ming Ind Est","Others"];
-const folderOf=p=>FOLDERS.includes(p&&p.folder)?p.folder:"Others";
+const ARCHIVE="Archive";
+const folderOf=p=>p&&p.folder===ARCHIVE?ARCHIVE:(FOLDERS.includes(p&&p.folder)?p.folder:"Others");
 const SHORT={"AutoCity":"AutoCity","AutoCare":"AutoCare","Ang Mo Kio Park 1":"AMKP1","Sin Ming Ind Est":"SMIE","Others":"Other"};
 const labelsOf=p=>{const l=(p&&p.labels)||{};return{bl:String(l.bl||"").trim()||DEF_LABELS.bl,al:String(l.al||"").trim()||DEF_LABELS.al,xl:String(l.xl||"").trim()||DEF_LABELS.xl}};
 const applyLabels=p=>{const l=labelsOf(p);cfg.bl=l.bl;cfg.al=l.al;cfg.xlabel=l.xl};
@@ -352,8 +361,10 @@ async function home(){
   $("#back").style.display="none";$("#title").textContent="SnapLog Online";$("#title").classList.add("wa");
   $("#fab").style.display="";$("#fab").textContent="＋ New project";
   busy("Loading…");
-  const ps=J(await sb.from("snaplog_projects").select("id,name,created_at,folder,sort_order,labels,snaplog_items(id,snaplog_photos(kind))").is("deleted_at",null).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}));
+  const all=J(await sb.from("snaplog_projects").select("id,name,created_at,folder,sort_order,labels,snaplog_items(id,snaplog_photos(kind))").is("deleted_at",null).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}));
   busy(false);
+  const archN=all.filter(p=>p.folder===ARCHIVE).length;
+  const ps=all.filter(p=>p.folder!==ARCHIVE);
   const has=(i,k)=>i.snaplog_photos.some(x=>x.kind===k);
   const mkRows=()=>ps.map(p=>{const li=p.snaplog_items;const b=li.filter(i=>has(i,"before")).length,a=li.filter(i=>has(i,"after")).length;
     return {p,n:li.length,b,a,pct:li.length?Math.round(a/li.length*100):0,done:li.length>0&&a===li.length};});
@@ -431,7 +442,7 @@ async function home(){
         justDragged=true;setTimeout(()=>justDragged=false,300);
         const target=d.over?.dataset.folder;
         const p=ps.find(x=>x.id===d.id);
-        if(!target||!p)return;
+        if(!target||!p||target===ARCHIVE||!FOLDERS.includes(target))return;
         const collapsed=d.over.classList.contains("collapsed");
         const sameFolder=folderOf(p)===target;
         const ids=collapsed?ps.filter(x=>folderOf(x)===target&&x.id!==p.id).map(x=>x.id):d.base.map(b=>b.id);
@@ -471,12 +482,14 @@ async function home(){
       if(!isC&&!inF.length)h+=`<div class="fempty">Drag a project here</div>`;
       h+=`</div>`;
     }
+    h+=`<button type="button" class="archlink" id="openarch">📦 Archive (${archN})</button>`;
     h+=`<div class="foot">Logged in as ${esc(who())}</div>`;
     $("#main").innerHTML=h;
     if(scrollFocus){scrollFocus=false;const el=$(".proj.fresh");if(el)el.scrollIntoView({block:"center"})}
     document.querySelectorAll(".proj").forEach(e=>e.onclick=()=>{if(!justDragged)openProject(e.dataset.id)});
     document.querySelectorAll(".fhead").forEach(h=>h.onclick=()=>{if(justDragged)return;const k=h.dataset.f;opened.has(k)?opened.delete(k):opened.add(k);localStorage.pl_fopen=JSON.stringify([...opened]);draw()});
     bindDrag();
+    const al=$("#openarch");if(al)al.onclick=()=>{if(!justDragged)archive()};
     document.querySelectorAll("[data-fo]").forEach(e=>e.onclick=()=>{f.fo=(e.dataset.fo&&f.fo!==e.dataset.fo)?e.dataset.fo:null;draw()});
     const inp=$("#psearch");
     inp.oninput=()=>{f.q=inp.value;const pos=inp.selectionStart;draw();const n=$("#psearch");n.focus();n.setSelectionRange(pos,pos);};
@@ -634,8 +647,8 @@ function renderProject(){
   const nb=items.filter(i=>i.before.length).length,na=items.filter(i=>i.after.length).length;
   const list=items.filter(i=>filter==="all"||(filter==="wait"&&i.before.length&&!i.after.length)||(filter==="done"&&i.before.length&&i.after.length));
   let h=`<div class="noprint" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
-    <span style="color:var(--mute);font-size:13px;flex:1">${items.length} items · ${nb} ${esc(cfg.bl.toLowerCase())} · ${na} ${esc(cfg.al.toLowerCase())}</span>
-    <button class="btn sm" id="wcfb">📑 WCF${proj.wcf&&proj.wcf.on?" ✓":""}</button><select class="btn sm" id="foldsel" title="Folder">${FOLDERS.map(f=>`<option${f===folderOf(proj)?" selected":""}>${esc(f)}</option>`).join("")}</select><button class="btn sm" id="lbl">🏷 Labels</button><button class="btn sm" id="ren">Rename</button><button class="btn sm" id="rep">📄 Report / PDF</button><button class="btn sm" id="wrd">📝 Word</button><button class="btn sm" id="bkpp">💾 Backup</button>${isAdmin?`<button class="btn sm" id="jsonp">⬇ JSON</button>`:""}<button class="btn sm danger" id="delp">Delete</button></div>
+    <span class="psum" style="color:var(--mute);font-size:13px">${items.length} items · ${nb} ${esc(cfg.bl.toLowerCase())} · ${na} ${esc(cfg.al.toLowerCase())}</span>
+    <button class="btn sm" id="wcfb">📑 WCF${proj.wcf&&proj.wcf.on?" ✓":""}</button><select class="btn sm" id="foldsel" title="Folder">${(folderOf(proj)===ARCHIVE?[ARCHIVE,...FOLDERS]:FOLDERS).map(f=>`<option${f===folderOf(proj)?" selected":""}>${esc(f)}</option>`).join("")}</select><button class="btn sm" id="archp">${folderOf(proj)===ARCHIVE?"↩ Restore":"📦 Move to Archive"}</button><button class="btn sm" id="lbl">🏷 Labels</button><button class="btn sm" id="ren">Rename</button><button class="btn sm" id="rep">📄 Report / PDF</button><button class="btn sm" id="wrd">📝 Word</button><button class="btn sm" id="bkpp">💾 Backup</button>${isAdmin?`<button class="btn sm" id="jsonp">⬇ JSON</button>`:""}<button class="btn sm danger" id="delp">Delete</button></div>
   ${proj.kind==="batch"?`<label class="btn primary noprint" style="display:block;text-align:center;margin-bottom:10px">📷 Upload batch of photos<input type="file" accept="image/*" multiple class="batchIn" style="display:none"></label>`:""}
   ${isDef?"":`<div class="chips noprint">
     <button class="chip ${filter==="all"?"on":""}" data-f="all">All (${items.length})</button>
@@ -821,7 +834,22 @@ function bindProject(){
     busy("Deleting…");const it=items.find(x=>x.id===b.dataset.del);
     await removeFiles(pathsOf([it]));J(await sb.from("snaplog_items").delete().eq("id",it.id));logAct("Deleted item",proj.name+": "+iname(it));
     await loadItems();busy(false);renderProject();});
-  const fsel=$("#foldsel");if(fsel)fsel.onchange=async()=>{const v=fsel.value;busy("Saving…");try{J(await sb.from("snaplog_projects").update({folder:v}).eq("id",proj.id));proj.folder=v;logAct("Moved project to folder",proj.name+" → "+v)}finally{busy(false)}};
+  const fsel=$("#foldsel");if(fsel)fsel.onchange=async()=>{
+    const v=fsel.value;
+    if(v===ARCHIVE||!FOLDERS.includes(v)){fsel.value=folderOf(proj);return}
+    const wasArch=folderOf(proj)===ARCHIVE;
+    busy("Saving…");try{J(await sb.from("snaplog_projects").update({folder:v}).eq("id",proj.id));proj.folder=v;logAct("Moved project to folder",proj.name+" → "+v)}finally{busy(false)}
+    if(wasArch)renderProject();};
+  const ap=$("#archp");if(ap)ap.onclick=async()=>{
+    if(folderOf(proj)===ARCHIVE){
+      if(!confirm('Restore "'+proj.name+'" to Others?'))return;
+      busy("Saving…");try{J(await sb.from("snaplog_projects").update({folder:"Others"}).eq("id",proj.id));proj.folder="Others";logAct("Restored project from Archive",proj.name)}finally{busy(false)}
+      renderProject();return;
+    }
+    if(!confirm('Move "'+proj.name+'" to the Archive?\n\nIt leaves your working folders. Nothing is deleted, and you can restore it any time.'))return;
+    busy("Saving…");try{J(await sb.from("snaplog_projects").update({folder:ARCHIVE}).eq("id",proj.id));logAct("Moved project to Archive",proj.name)}finally{busy(false)}
+    toast("Moved to Archive");home();
+  };
   const lb=$("#lbl");if(lb)lb.onclick=async()=>{
     const cur=labelsOf(proj);
     if(confirm("Set the names back to default (Before / After / Additional photos)?\n\nOK = reset to default\nCancel = type new names")){
@@ -1292,7 +1320,7 @@ $("#menuClose").onclick=()=>{
   cfg.size=+$("#optSize").value;cfg.stamp=$("#optStamp").checked;
   localStorage.pl_size=cfg.size;localStorage.pl_stamp=cfg.stamp?"1":"0";
   $("#menu").classList.remove("on");
-  if(view==="proj")renderProject();else if(view==="report")report();else if(view==="home")home();};
+  if(view==="proj")renderProject();else if(view==="report")report();else if(view==="archive")archive();else if(view==="home")home();};
 async function refreshApp(){
   try{if(window.caches){for(const k of await caches.keys())await caches.delete(k)}}catch{}
   try{const rs=await navigator.serviceWorker?.getRegistrations?.();if(rs)for(const r of rs)await r.unregister()}catch{}
@@ -1387,6 +1415,28 @@ async function importJson(file){
   logAct("Imported data",d.projects.length+" project(s), "+done+" photo(s)");
   alert("Import finished: "+done+" photo(s) added.");
   home();
+}
+async function archive(){
+  view="archive";proj=null;
+  $("#back").style.display="";$("#title").textContent="Archive";$("#title").classList.remove("wa");
+  $("#fab").style.display="none";
+  busy("Loading…");
+  const ps=J(await sb.from("snaplog_projects").select("id,name,created_at,folder,labels,snaplog_items(id,snaplog_photos(kind))").eq("folder",ARCHIVE).is("deleted_at",null).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}));
+  busy(false);
+  const has=(i,k)=>i.snaplog_photos.some(x=>x.kind===k);
+  let h='<div class="foot" style="margin:6px 0 12px">Archived projects. Restore puts a project back in Others. Nothing is deleted.</div>';
+  if(!ps.length)h+='<div class="empty">The Archive is empty.</div>';
+  for(const p of ps){
+    const li=p.snaplog_items||[],b=li.filter(i=>has(i,"before")).length,a=li.filter(i=>has(i,"after")).length,pct=li.length?Math.round(a/li.length*100):0;
+    h+=`<div class="card archrow" data-id="${p.id}"><div class="pn">${esc(p.name)}</div><div class="pm"><span>${li.length} items · ${b} ${esc(labelsOf(p).bl.toLowerCase())} · ${a} ${esc(labelsOf(p).al.toLowerCase())}</span><span>${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div><div class="acts"><button type="button" class="btn sm" data-restore="${p.id}">Restore</button></div></div>`;
+  }
+  $("#main").innerHTML=h;
+  document.querySelectorAll(".archrow").forEach(e=>e.onclick=ev=>{if(ev.target.closest("[data-restore]"))return;openProject(e.dataset.id)});
+  document.querySelectorAll("[data-restore]").forEach(b=>b.onclick=async()=>{
+    const p=ps.find(x=>x.id===b.dataset.restore);
+    busy("Restoring…");try{J(await sb.from("snaplog_projects").update({folder:"Others"}).eq("id",b.dataset.restore));logAct("Restored project from Archive",(p&&p.name)||"")}finally{busy(false)}
+    toast("Restored to Others");archive();
+  });
 }
 async function trash(){
   if(!isAdmin)return;
