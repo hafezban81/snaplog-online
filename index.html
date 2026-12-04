@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" href="icon-192.png?v=2">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png?v=2">
 <meta name="theme-color" content="#2563eb">
 <link rel="manifest" href="manifest.json">
 <title>SnapLog Online</title>
@@ -18,6 +20,8 @@ button{font:inherit;cursor:pointer}
 header.top{position:sticky;top:0;z-index:20;background:#1b3a8c;color:#fff;border-bottom:1px solid #12296a;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:8px}
 header.top h1{font-size:17px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header.top h1.wa{font-family:Impact,"Arial Black",Haettenschweiler,sans-serif;font-size:22px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;padding:2px 0;background:linear-gradient(180deg,#ffffff 0%,#dbeafe 55%,#93c5fd 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0b1d4d)}
+header.top .mark{width:32px;height:32px;border-radius:8px;object-fit:cover;flex:none;display:block}
+#login .login-mark{width:64px;height:64px;max-height:none;border-radius:16px;object-fit:cover;display:block;margin:0 auto 12px}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;color:var(--ink)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .btn.danger{color:var(--bad)}
@@ -169,6 +173,7 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
 <body>
 <header class="top">
   <button class="btn sm" id="back" style="display:none">‹ Back</button>
+  <img class="mark" id="mark" src="icon-192.png?v=2" alt="" width="32" height="32">
   <h1 id="title">SnapLog Online</h1>
   <button class="btn sm" id="menuBtn">⋯</button>
 </header>
@@ -179,6 +184,7 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
 
 <div class="modal" id="login" style="background:var(--bg);z-index:80">
   <div class="sheet" style="box-shadow:0 4px 20px rgba(0,0,0,.1)">
+    <img class="login-mark" src="icon-192.png?v=2" alt="" width="64" height="64">
     <h3 style="color:var(--brand)">SnapLog Online</h3>
     <label>Name</label><input type="text" id="lu" autocapitalize="none" autocorrect="off" autocomplete="username">
     <label>Password</label><input type="password" id="lp" autocomplete="current-password">
@@ -281,7 +287,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-04.2";
+const APP_VER="2026-12-04.3";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -358,7 +364,7 @@ function ask(title,val="",type="text"){return new Promise(res=>{
 async function home(){
   view="home";proj=null;
   const focus=focusProject;focusProject=null;
-  $("#back").style.display="none";$("#title").textContent="SnapLog Online";$("#title").classList.add("wa");
+  $("#back").style.display="none";$("#mark").style.display="";$("#title").textContent="SnapLog Online";$("#title").classList.add("wa");
   $("#fab").style.display="";$("#fab").textContent="＋ New project";
   busy("Loading…");
   const all=J(await sb.from("snaplog_projects").select("id,name,created_at,folder,sort_order,labels,snaplog_items(id,snaplog_photos(kind))").is("deleted_at",null).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}));
@@ -642,7 +648,7 @@ function cell(i,kind){
 function renderProject(){
   view="proj";
   const isDef=isList(proj.kind);
-  $("#back").style.display="";$("#title").textContent=proj.name;$("#title").classList.remove("wa");
+  $("#back").style.display="";$("#mark").style.display="none";$("#title").textContent=proj.name;$("#title").classList.remove("wa");
   $("#fab").style.display="";$("#fab").textContent=isDef?"＋ Add entry":"＋ Add item";
   const nb=items.filter(i=>i.before.length).length,na=items.filter(i=>i.after.length).length;
   const list=items.filter(i=>filter==="all"||(filter==="wait"&&i.before.length&&!i.after.length)||(filter==="done"&&i.before.length&&i.after.length));
@@ -1418,7 +1424,7 @@ async function importJson(file){
 }
 async function archive(){
   view="archive";proj=null;
-  $("#back").style.display="";$("#title").textContent="Archive";$("#title").classList.remove("wa");
+  $("#back").style.display="";$("#mark").style.display="none";$("#title").textContent="Archive";$("#title").classList.remove("wa");
   $("#fab").style.display="none";
   busy("Loading…");
   const ps=J(await sb.from("snaplog_projects").select("id,name,created_at,folder,labels,snaplog_items(id,snaplog_photos(kind))").eq("folder",ARCHIVE).is("deleted_at",null).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}));
@@ -1440,7 +1446,7 @@ async function archive(){
 }
 async function trash(){
   if(!isAdmin)return;
-  view="trash";$("#back").style.display="";$("#title").textContent="Trash";$("#fab").style.display="none";
+  view="trash";$("#back").style.display="";$("#mark").style.display="none";$("#title").textContent="Trash";$("#fab").style.display="none";
   busy("Loading…");
   const ps=J(await sb.from("snaplog_projects").select("id,name,deleted_at").not("deleted_at","is",null).order("deleted_at",{ascending:false}));
   busy(false);
@@ -1458,7 +1464,7 @@ async function trash(){
 let logPerson="";
 async function activity(){
   if(!isAdmin)return;
-  view="log";$("#back").style.display="";$("#title").textContent="Activity log";$("#fab").style.display="none";
+  view="log";$("#back").style.display="";$("#mark").style.display="none";$("#title").textContent="Activity log";$("#fab").style.display="none";
   busy("Loading…");
   let rows;try{rows=J(await sb.from("snaplog_log").select("at,who,action,detail").order("at",{ascending:false}).limit(300))}catch(e){busy(false);$("#main").innerHTML='<div class="empty">The activity log is not set up yet.<br>Run the log SQL in Supabase first.</div>';return}
   busy(false);
