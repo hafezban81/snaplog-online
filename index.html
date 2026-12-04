@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" href="icon-192.png?v=2">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png?v=2">
 <meta name="theme-color" content="#2563eb">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap">
 <link rel="manifest" href="manifest.json">
 <title>SnapLog Online</title>
 <meta name="apple-mobile-web-app-title" content="SnapLog Online">
@@ -17,11 +18,18 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 button{font:inherit;cursor:pointer}
-header.top{position:sticky;top:0;z-index:20;background:#1b3a8c;color:#fff;border-bottom:1px solid #12296a;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:8px}
+header.top{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,#0f172a 0%,#1e3a8a 100%);color:#fff;border-bottom:1px solid #172554;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;display:flex;align-items:center;gap:8px}
 header.top h1{font-size:17px;margin:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-header.top h1.wa{font-family:Impact,"Arial Black",Haettenschweiler,sans-serif;font-size:22px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;padding:2px 0;background:linear-gradient(180deg,#ffffff 0%,#dbeafe 55%,#93c5fd 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #0b1d4d)}
+header.top h1.wa{font-family:Arial,Helvetica,'Liberation Sans',sans-serif;font-size:22px;font-weight:700;letter-spacing:0;text-transform:none;line-height:32px;padding:0;background:none;-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:#fff;color:#fff;filter:none}
+header.top h1.wa .sn{color:#fff;-webkit-text-fill-color:#fff}
+header.top h1.wa .lg{color:#38bdf8;-webkit-text-fill-color:#38bdf8}
+header.top h1.wa .on{font-family:'Dancing Script',cursive;font-weight:700;font-size:26px;line-height:32px;color:#7dd3fc;-webkit-text-fill-color:#7dd3fc;margin-left:4px}
 header.top .mark{width:32px;height:32px;border-radius:8px;object-fit:cover;flex:none;display:block}
 #login .login-mark{width:64px;height:64px;max-height:none;border-radius:16px;object-fit:cover;display:block;margin:0 auto 12px}
+#login h3{font-family:Arial,Helvetica,'Liberation Sans',sans-serif;font-weight:700;font-size:26px;line-height:1.15;color:#1b3a8c;white-space:nowrap}
+#login h3 .sn{color:#1b3a8c}
+#login h3 .lg{color:#0ea5e9}
+#login h3 .on{font-family:'Dancing Script',cursive;font-weight:700;font-size:32px;color:#0ea5e9;margin-left:4px}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;color:var(--ink)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .btn.danger{color:var(--bad)}
@@ -174,7 +182,7 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
 <header class="top">
   <button class="btn sm" id="back" style="display:none">‹ Back</button>
   <img class="mark" id="mark" src="icon-192.png?v=2" alt="" width="32" height="32">
-  <h1 id="title">SnapLog Online</h1>
+  <h1 id="title" class="wa"><span class="sn">Snap</span><span class="lg">Log</span> <span class="on">Online</span></h1>
   <button class="btn sm" id="menuBtn">⋯</button>
 </header>
 <main id="main"></main>
@@ -185,7 +193,7 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
 <div class="modal" id="login" style="background:var(--bg);z-index:80">
   <div class="sheet" style="box-shadow:0 4px 20px rgba(0,0,0,.1)">
     <img class="login-mark" src="icon-192.png?v=2" alt="" width="64" height="64">
-    <h3 style="color:var(--brand)">SnapLog Online</h3>
+    <h3><span class="sn">Snap</span><span class="lg">Log</span> <span class="on">Online</span></h3>
     <label>Name</label><input type="text" id="lu" autocapitalize="none" autocorrect="off" autocomplete="username">
     <label>Password</label><input type="password" id="lp" autocomplete="current-password">
     <div id="lerr" style="color:var(--bad);font-size:13px;min-height:18px;margin-top:6px"></div>
@@ -287,7 +295,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-04.3";
+const APP_VER="2026-12-04.5";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -364,7 +372,7 @@ function ask(title,val="",type="text"){return new Promise(res=>{
 async function home(){
   view="home";proj=null;
   const focus=focusProject;focusProject=null;
-  $("#back").style.display="none";$("#mark").style.display="";$("#title").textContent="SnapLog Online";$("#title").classList.add("wa");
+  $("#back").style.display="none";$("#mark").style.display="";$("#title").innerHTML='<span class="sn">Snap</span><span class="lg">Log</span> <span class="on">Online</span>';$("#title").classList.add("wa");
   $("#fab").style.display="";$("#fab").textContent="＋ New project";
   busy("Loading…");
   const all=J(await sb.from("snaplog_projects").select("id,name,created_at,folder,sort_order,labels,snaplog_items(id,snaplog_photos(kind))").is("deleted_at",null).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}));
