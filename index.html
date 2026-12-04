@@ -65,6 +65,9 @@ main{max-width:980px;margin:0 auto;padding:12px 12px 90px}
 .add input{display:none}
 .dt{font-size:11px;color:var(--mute);margin-top:4px}
 .fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:15;box-shadow:0 4px 14px rgba(0,0,0,.2);border-radius:28px;padding:12px 22px}
+#toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;background:#1d2433;color:#fff;padding:12px 16px;border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.28);max-width:min(440px,calc(100% - 24px));text-align:center;display:none}
+#toast.on{display:block}
+.card.prow.proj.fresh{background:#e8f0ff;box-shadow:0 0 0 2px #2563eb}
 .modal{position:fixed;inset:0;background:rgba(10,14,22,.88);z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px}
 .modal.on{display:flex}
 .modal img{max-width:100%;max-height:72vh;border-radius:8px}
@@ -270,7 +273,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-02.1";
+const APP_VER="2026-12-04.1";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -288,6 +291,8 @@ const labelsOf=p=>{const l=(p&&p.labels)||{};return{bl:String(l.bl||"").trim()||
 const applyLabels=p=>{const l=labelsOf(p);cfg.bl=l.bl;cfg.al=l.al;cfg.xlabel=l.xl};
 const who=()=>(me&&me.email||"").replace(/@snaplog\.(app|online)$/i,"");
 function busy(m){const b=$("#busy");b.style.display=m?"block":"none";if(m)b.textContent=m}
+let toastTimer=null;
+function toast(m){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";t.setAttribute("role","status");document.body.appendChild(t)}t.textContent=m;t.classList.add("on");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("on"),6000)}
 window.addEventListener("unhandledrejection",e=>{busy(false);alert("Something went wrong: "+((e.reason&&e.reason.message)||e.reason))});
 const safe=s=>String(s||"").replace(/[\\/:*?"<>|\u0000-\u001f]+/g,"").trim().slice(0,60)||"untitled";
 function dl(blob,name){logAct("Downloaded file",name);const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -328,7 +333,7 @@ function compress(file,label){return new Promise((res,rej)=>{
   img.src=url;});}
 
 /* ---------- state ---------- */
-let view="home",proj=null,items=[],filter="all",viewing=null,rates=[];
+let view="home",proj=null,items=[],filter="all",viewing=null,rates=[],focusProject=null;
 
 /* ---------- prompt dialog ---------- */
 function askKind(){return new Promise(res=>{const s=$("#kindSheet");s.style.display="flex";const done=v=>{s.style.display="none";$("#kBa").onclick=$("#kDef").onclick=$("#kBat").onclick=$("#kCan").onclick=null;res(v)};$("#kBa").onclick=()=>done("ba");$("#kDef").onclick=()=>done("defect");$("#kBat").onclick=()=>done("batch");$("#kCan").onclick=()=>done(null)})}
@@ -343,6 +348,7 @@ function ask(title,val="",type="text"){return new Promise(res=>{
 /* ---------- HOME ---------- */
 async function home(){
   view="home";proj=null;
+  const focus=focusProject;focusProject=null;
   $("#back").style.display="none";$("#title").textContent="SnapLog Online";$("#title").classList.add("wa");
   $("#fab").style.display="";$("#fab").textContent="＋ New project";
   busy("Loading…");
@@ -355,6 +361,8 @@ async function home(){
   const f={q:"",fo:null};
   let drag=null,justDragged=false;
   let opened=new Set(JSON.parse(localStorage.pl_fopen||"[]"));
+  if(focus){opened.add("Others");localStorage.pl_fopen=JSON.stringify([...opened])}
+  let scrollFocus=!!focus;
   function bindDrag(){
     document.querySelectorAll(".proj").forEach(el=>el.addEventListener("pointerdown",e=>{
       if(e.pointerType==="mouse"&&e.button!==0)return;
@@ -458,13 +466,14 @@ async function home(){
       const isC=!forceOpen&&!opened.has(fd);
       h+=`<div class="fold${isC?" collapsed":""}" data-folder="${esc(fd)}"><div class="fhead" data-f="${esc(fd)}"><span>📁 ${esc(fd)}</span><span class="fr"><span>${inF.length}</span><button class="fbtn" data-f="${esc(fd)}" aria-label="${isC?"Expand":"Collapse"} ${esc(fd)}">${isC?"+":"−"}</button></span></div>`;
       if(!isC)for(const r of inF){
-        h+=`<div class="card prow proj" data-id="${r.p.id}"><div class="pn">${esc(r.p.name)}</div><div class="pm"><span>${r.n} items · ${r.b} ${esc(labelsOf(r.p).bl.toLowerCase())} · ${r.a} ${esc(labelsOf(r.p).al.toLowerCase())}</span><span>${r.pct}%</span></div><div class="bar"><i style="width:${r.pct}%"></i></div></div>`;
+        h+=`<div class="card prow proj${focus&&r.p.id===focus?" fresh":""}" data-id="${r.p.id}"><div class="pn">${esc(r.p.name)}</div><div class="pm"><span>${r.n} items · ${r.b} ${esc(labelsOf(r.p).bl.toLowerCase())} · ${r.a} ${esc(labelsOf(r.p).al.toLowerCase())}</span><span>${r.pct}%</span></div><div class="bar"><i style="width:${r.pct}%"></i></div></div>`;
       }
       if(!isC&&!inF.length)h+=`<div class="fempty">Drag a project here</div>`;
       h+=`</div>`;
     }
     h+=`<div class="foot">Logged in as ${esc(who())}</div>`;
     $("#main").innerHTML=h;
+    if(scrollFocus){scrollFocus=false;const el=$(".proj.fresh");if(el)el.scrollIntoView({block:"center"})}
     document.querySelectorAll(".proj").forEach(e=>e.onclick=()=>{if(!justDragged)openProject(e.dataset.id)});
     document.querySelectorAll(".fhead").forEach(h=>h.onclick=()=>{if(justDragged)return;const k=h.dataset.f;opened.has(k)?opened.delete(k):opened.add(k);localStorage.pl_fopen=JSON.stringify([...opened]);draw()});
     bindDrag();
@@ -1268,7 +1277,7 @@ $("#fab").onclick=async()=>{
   if(view==="home"){
     const n=await ask("New project name");if(!n)return;
     const kind=await askKind();if(!kind)return;
-    busy("Creating…");const p=J(await sb.from("snaplog_projects").insert({name:n,kind:kind==="defect"||kind==="batch"?kind:null}).select("id,name").single());logAct("Created project",n+(kind==="defect"?" (defect list)":kind==="batch"?" (batch dump)":""));busy(false);openProject(p.id);
+    busy("Creating…");const p=J(await sb.from("snaplog_projects").insert({name:n,folder:"Others",sort_order:0,kind:kind==="defect"||kind==="batch"?kind:null}).select("id,name").single());logAct("Created project",n+(kind==="defect"?" (defect list)":kind==="batch"?" (batch dump)":""));focusProject=p.id;busy(false);await home();toast('New project created in "Others"');
   }else if(view==="proj"){
     busy("Adding…");const r=J(await sb.from("snaplog_items").insert({project_id:proj.id,position:Date.now()}).select("id").single());logAct("Added item",proj.name);
     filter="all";await loadItems();busy(false);renderProject();
