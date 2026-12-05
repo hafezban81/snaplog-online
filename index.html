@@ -113,6 +113,10 @@ main{max-width:980px;margin:0 auto;padding:12px 12px 90px}
 .wrow .r1{grid-template-columns:1fr 2fr}
 .wrow .r2{grid-template-columns:1.6fr .8fr .7fr 1fr auto}
 .wrow input,.wrow select{width:100%;font:inherit;font-size:13px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:#fff;min-width:0}
+.sugg{border:1px solid var(--line);border-radius:6px;background:#fff;margin-bottom:4px;max-height:220px;overflow:auto}
+.sorpick{display:block;width:100%;text-align:left;font:inherit;font-size:12px;padding:6px 8px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer}
+.sorpick:last-child{border-bottom:0}
+.sorpick:hover{background:#f0f4fa}
 .wcf-page{color:#000;font-size:12px}
 .wcf-page,.wcf-page *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 .wcf-title{text-align:center;font-weight:bold;text-decoration:underline;font-size:13px;margin:2px 0 8px}
@@ -295,7 +299,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-04.5";
+const APP_VER="2026-12-06.1";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -545,6 +549,29 @@ async function loadRates(){
   try{rates=J(await sb.from("snaplog_wcf_rates").select("work_type,adj_pct,effective_from").order("effective_from",{ascending:false}))}
   catch{rates=[]}
 }
+async function loadSor(){
+  // Supabase returns at most 1000 rows per request, so page through the table
+  try{
+    let all=[],from=0;
+    while(true){
+      const page=J(await sb.from("snaplog_sor").select("section,ref,description,uom,rate").order("id").range(from,from+999));
+      all=all.concat(page);
+      if(page.length<1000)break;
+      from+=1000;
+    }
+    sorRows=all;
+  }catch{sorRows=[]}
+}
+function sorSearch(q){
+  const t=(q||"").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if(!t.length||t.join("").length<2||!sorRows.length)return[];
+  const out=[];
+  for(const r of sorRows){
+    const hay=(r.ref+" "+r.description).toLowerCase();
+    if(t.every(w=>hay.includes(w))){out.push(r);if(out.length>=8)break}
+  }
+  return out;
+}
 const todayISO=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Singapore"});
 const money2=n=>Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 function wcfDate(p){return (p&&p.wcf&&p.wcf.date)||todayISO()}
@@ -563,6 +590,7 @@ function wcfLines(prj){
 }
 const wcfGrand=lines=>lines.reduce((a,l)=>a+l.tot,0);
 let wcfDraft=[];
+let sorRows=[];
 function wcfRowHtml(l,n){
   const types=wcfTypes();
   if(l.type&&!types.includes(l.type))types.unshift(l.type);
@@ -571,6 +599,7 @@ function wcfRowHtml(l,n){
     <div class="r r1"><input data-k="sor" placeholder="SOR ref" value="${esc(l.sor)}"><input data-k="desc" placeholder="Description" value="${esc(l.desc)}"></div>
     <div class="r r2"><select data-k="type">${opts}</select><input data-k="qty" type="number" step="0.01" placeholder="Qty" value="${esc(l.qty)}"><input data-k="uom" placeholder="UOM" value="${esc(l.uom)}"><input data-k="price" type="number" step="0.01" placeholder="Unit $" value="${esc(l.price)}"><button class="btn sm danger" data-rm="${n}">✕</button></div>
     <div class="r r3"><input data-k="remarks" placeholder="Remarks (optional)" value="${esc(l.remarks)}"></div>
+    <div class="sugg" style="display:none"></div>
   </div>`;
 }
 function wcfTotal(){
@@ -584,11 +613,29 @@ function wcfRenderDraft(){
   box.querySelectorAll(".wrow").forEach((row,n)=>{
     row.querySelectorAll("[data-k]").forEach(el=>{
       const sync=()=>{const k=el.dataset.k;wcfDraft[n][k]=(k==="qty"||k==="price")?(parseFloat(el.value)||0):el.value;wcfTotal()};
-      el.oninput=sync;el.onchange=sync;
+      el.oninput=()=>{sync();if(el.dataset.k==="sor"||el.dataset.k==="desc")showSorSugg(row,n,el.value)};
+      el.onchange=sync;
+      el.onblur=()=>setTimeout(()=>{const b=row.querySelector(".sugg");if(b)b.style.display="none"},200);
     });
     row.querySelector("[data-rm]").onclick=()=>{wcfDraft.splice(n,1);wcfRenderDraft()};
   });
   wcfTotal();
+}
+function showSorSugg(row,n,q){
+  const box=row.querySelector(".sugg");
+  const hits=sorSearch(q);
+  if(!hits.length){box.style.display="none";box.innerHTML="";return}
+  box.innerHTML=hits.map((r,i)=>`<button type="button" class="sorpick" data-i="${i}"><b>${esc(r.ref)}</b> ${esc(r.description)}<span class="dt">${esc(r.uom||"")} · $${money2(r.rate)} · ${esc(r.section)}</span></button>`).join("");
+  box.style.display="block";
+  box.querySelectorAll(".sorpick").forEach((b,i)=>{
+    // mousedown so the pick lands before the input's blur hides the list
+    b.onmousedown=e=>{
+      e.preventDefault();
+      const r=hits[i];
+      Object.assign(wcfDraft[n],{sor:r.ref,desc:r.description,uom:r.uom||"",price:+r.rate||0});
+      wcfRenderDraft();
+    };
+  });
 }
 function openWcfSheet(){
   const w=proj.wcf||{};
@@ -1492,7 +1539,7 @@ $("#jsonin").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!
 
 /* ---------- login + start ---------- */
 function showLogin(){me=null;isAdmin=false;$("#login").classList.add("on");$("#main").innerHTML="";$("#fab").style.display="none";$("#back").style.display="none";$("#lp").value=""}
-async function afterLogin(u){me=u;isAdmin=(u.email||"").toLowerCase()==="admin"+DOMAIN;$("#login").classList.remove("on");await Promise.all([loadRates(),loadLogo()]);await home()}
+async function afterLogin(u){me=u;isAdmin=(u.email||"").toLowerCase()==="admin"+DOMAIN;$("#login").classList.remove("on");await Promise.all([loadRates(),loadSor(),loadLogo()]);await home()}
 $("#lbtn").onclick=async()=>{
   const u=$("#lu").value.trim().toLowerCase().replace(/\s+/g,""),p=$("#lp").value;
   if(!u||!p)return;
