@@ -299,7 +299,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.2";
+const APP_VER="2026-12-06.3";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -621,17 +621,19 @@ function wcfRenderDraft(){
   });
   wcfTotal();
 }
-// Suggested WCF work type for each SOR section. The line's Type dropdown can still be changed.
+// Keyword used to find the suggested WCF work type for each SOR section.
+// Matches any saved work type whose name contains the keyword (e.g. "Building Maintenance").
 const SOR_TYPE={
   "AIR CONDITIONING AND MECHANICAL VENTILATION SYSTEM":"Mechanical","PUMP SYSTEM":"Mechanical","DOCK LEVELLER":"Mechanical","AUTO-DOOR MAINTENANCE":"Mechanical",
   "ELECTRICAL INSTALLATION":"Electrical","ELECTRICAL LICENSING":"Electrical","FIRE ALARM EQUIPMENT AND SMOKE CONTROL SYSTEM":"Electrical","SECURITY (CCTV & DOOR CONTACTS) AND PA":"Electrical","VISUAL MANAGEMENT SYSTEM":"Electrical",
   "SANITARY AND PLUMBING WORKS":"Plumbing",
-  "CLEANING AND WASTE MANAGEMENT":"Cleaning and pest control","PEST CONTROL":"Cleaning and pest control",
-  "STRUCTURAL WORKS":"Building works"
+  "CLEANING AND WASTE MANAGEMENT":"Clean","PEST CONTROL":"Pest",
+  "STRUCTURAL WORKS":"Building"
 };
 const sorTypeFor=section=>{
-  const t=SOR_TYPE[section]||(section.startsWith("BUILDING")?"Building works":"");
-  return wcfTypes().includes(t)?t:"";
+  const kw=SOR_TYPE[section]||(section.startsWith("BUILDING")?"Building":"");
+  if(!kw)return"";
+  return wcfTypes().find(t=>t.toLowerCase().includes(kw.toLowerCase()))||"";
 };
 function showSorSugg(row,n,q){
   const box=row.querySelector(".sugg");
