@@ -239,7 +239,7 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
 <div class="modal" id="wcfm">
   <div class="sheet">
     <h3>Work Completion Form (optional)</h3>
-    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin-top:4px"><input type="checkbox" id="wcfOn" style="width:auto"> Use a WCF for this project</label>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin-top:4px"><input type="checkbox" id="wcfOn" style="width:auto"> <span id="wcfOnLbl">Use a WCF for this project</span></label>
     <label>Client / job</label><input type="text" id="wcfJob">
     <label>CBRE ref no.</label><input type="text" id="wcfRef">
     <label>PO no.</label><input type="text" id="wcfPo">
@@ -250,7 +250,7 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
     <label>Company logo (top right of the form)</label>
     <div id="wcfLogoBox"></div>
     <input type="file" id="wcfLogoIn" accept="image/*" style="margin-top:6px">
-    <h3 style="margin:16px 0 4px;font-size:15px">WCF lines</h3>
+    <h3 id="wcfLinesT" style="margin:16px 0 4px;font-size:15px">WCF lines</h3>
     <div class="dt" style="margin-bottom:6px">Separate from the photos. Enter each billable line once.</div>
     <div id="wcfLines"></div>
     <button class="btn sm" id="wcfAdd">+ Add line</button>
@@ -299,7 +299,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.4";
+const APP_VER="2026-12-06.5";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -518,7 +518,7 @@ async function home(){
 /* ---------- PROJECT ---------- */
 async function openProject(id){
   busy("Loading…");
-  const r=await sb.from("snaplog_projects").select("id,name,wcf,labels,folder,kind").eq("id",id).maybeSingle();
+  const r=await sb.from("snaplog_projects").select("id,name,wcf,ce,labels,folder,kind").eq("id",id).maybeSingle();
   proj=r.data;if(!proj){busy(false);return home()}applyLabels(proj);
   view="proj";filter="all";await Promise.all([loadItems(),loadRates()]);busy(false);renderProject();
 }
@@ -574,7 +574,9 @@ function sorSearch(q){
 }
 const todayISO=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Singapore"});
 const money2=n=>Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-function wcfDate(p){return (p&&p.wcf&&p.wcf.date)||todayISO()}
+const DOCS={wcf:{name:"WCF",title:"Work Completion Form"},ce:{name:"CE",title:"Quotation"}};
+let docKey="wcf";
+function wcfDate(p,key="wcf"){return (p&&p[key]&&p[key].date)||todayISO()}
 function rateFor(type,date){
   const r=rates.find(x=>x.work_type===type&&x.effective_from<=date);
   return r?+r.adj_pct:null;
@@ -584,8 +586,8 @@ function wcfCalc(w,date){
   return{amt:q*pr,pct,tot:q*pr*(1+(pct||0)/100),missing:pct==null};
 }
 function wcfTypes(){return [...new Set(rates.map(r=>r.work_type))]}
-function wcfLines(prj){
-  const date=wcfDate(prj),src=(prj.wcf&&prj.wcf.lines)||[];
+function wcfLines(prj,key="wcf"){
+  const date=wcfDate(prj,key),src=(prj[key]&&prj[key].lines)||[];
   return src.filter(l=>l.sor||l.desc||l.qty||l.price).map((l,n)=>({no:n+1,name:l.desc||"",sor:l.sor||"",type:l.type||"",qty:+l.qty||0,uom:l.uom||"",price:+l.price||0,remarks:l.remarks||"",...wcfCalc(l,date)}));
 }
 const wcfGrand=lines=>lines.reduce((a,l)=>a+l.tot,0);
@@ -663,8 +665,9 @@ function showSorSugg(row,n,q){
     };
   });
 }
-function openWcfSheet(){
-  const w=proj.wcf||{};
+function openWcfSheet(key="wcf"){
+  docKey=key;const w=proj[key]||{};const nm=DOCS[key].name;
+  $("#wcfLinesT").textContent=nm+" lines";$("#wcfOnLbl").textContent=`Use a ${nm} for this project`;
   $("#wcfOn").checked=!!w.on;$("#wcfJob").value=w.job||"";$("#wcfRef").value=w.ref||"";$("#wcfPo").value=w.po||"";$("#wcfReq").value=w.req||"";$("#wcfDate").value=w.date||"";$("#wcfLoc").value=w.loc||"";$("#wcfRem").value=w.remarks||"";wcfLogoShow();
   wcfDraft=JSON.parse(JSON.stringify(w.lines||[]));
   wcfRenderDraft();
@@ -676,33 +679,43 @@ $("#wcfCancel").onclick=()=>$("#wcfm").classList.remove("on");
 $("#wcfSave").onclick=async()=>{
   const w={on:$("#wcfOn").checked,job:$("#wcfJob").value.trim(),ref:$("#wcfRef").value.trim(),po:$("#wcfPo").value.trim(),req:$("#wcfReq").value.trim(),date:$("#wcfDate").value||"",loc:$("#wcfLoc").value.trim(),remarks:$("#wcfRem").value.trim(),lines:wcfDraft.filter(l=>l.sor||l.desc||l.qty||l.price)};
   busy("Saving…");
-  try{J(await sb.from("snaplog_projects").update({wcf:w}).eq("id",proj.id));proj.wcf=w;logAct(w.on?"Turned on WCF":"Turned off WCF",proj.name)}
-  catch(e){alert("Could not save the WCF settings: "+(e.message||e));return}
+  const nm=DOCS[docKey].name;
+  try{J(await sb.from("snaplog_projects").update({[docKey]:w}).eq("id",proj.id));proj[docKey]=w;logAct(w.on?`Turned on ${nm}`:`Turned off ${nm}`,proj.name)}
+  catch(e){alert(`Could not save the ${nm} settings: `+(e.message||e));return}
   finally{busy(false)}
   $("#wcfm").classList.remove("on");renderProject();
 };
-function wcfReportHtml(){
-  if(!proj.wcf||!proj.wcf.on)return"";
-  const L=wcfLines(proj),w=proj.wcf,date=wcfDate(proj);
+function wcfReportHtml(key="wcf"){
+  const w=proj[key];
+  if(!w||!w.on)return"";
+  const isCE=key==="ce";
+  const L=wcfLines(proj,key),date=wcfDate(proj,key);
   const d2=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"}).replace(/ /g,"-"):"";
-  const hd=[["CBRE Ref. No.:",w.ref],["Requested By:",w.req],["JTC PO Number:",w.po],["Service Date:",d2(date)],["Description:",w.job],["Location:",w.loc]];
+  const hd=isCE
+    ?[["Our Ref:",w.ref],["Date:",d2(date)],["Attention:",w.req],["RE:",w.job]]
+    :[["CBRE Ref. No.:",w.ref],["Requested By:",w.req],["JTC PO Number:",w.po],["Service Date:",d2(date)],["Description:",w.job],["Location:",w.loc]];
   const hdHtml=hd.map(([k,v])=>`<tr><td class="wk">${k}</td><td>${esc(v||"")}</td></tr>`).join("");
   const blank='<tr>'+'<td>&nbsp;</td>'.repeat(11)+'</tr>';
   const rows=L.map(l=>`<tr><td class="c">${l.no}</td><td>${esc(l.sor)}</td><td>${esc(l.name)}</td><td class="r">${l.qty}</td><td class="c">${esc(l.uom)}</td><td class="r">$ ${money2(l.price)}</td><td class="r">$ ${money2(l.amt)}</td><td>${esc(l.type)}</td><td class="c">${l.missing?"–":l.pct}</td><td class="r">$ ${money2(l.tot)}</td><td>${esc(l.remarks)}</td></tr>`).join("")+blank.repeat(Math.max(0,5-L.length));
-  return `<div class="wcf-page">
-    <div style="text-align:right;min-height:58px">${companyLogo?`<img src="${companyLogo}" style="max-height:58px">`:""}</div>
-    <div class="wcf-title">Work Completion Form</div>
-    <table class="wcf-hd">${hdHtml}</table>
-    <table class="wcf-tbl2"><thead><tr><th>S/N</th><th>Ref No.<br>(SOR/Star Rate)</th><th>Description</th><th>Quantity</th><th>UOM</th><th>Unit Price<br>($) (B)</th><th>Amount ($)<br>(C) = (A) x (B)</th><th>Type of Service</th><th>Adjustment<br>(%)</th><th>Total Amount ($)<br>(C) x (D)</th><th>Remarks</th></tr></thead>
-    <tbody>${rows}</tbody>
-    <tfoot><tr><td colspan="9" class="r"><b>Total Amount (Before GST)</b></td><td class="r"><b>$ ${money2(wcfGrand(L))}</b></td><td></td></tr></tfoot></table>
-    <div class="wcf-stmt">This is to confirm the above works have been carried out satisfactorily in accordance with the contract specifications.</div>
+  const foot=isCE
+    ?`<div style="font-size:11px;margin-top:14px">If the amount is agreeable to you, kindly issue a Purchase Order for us to proceed with the services. Thank you.</div>
+    <div style="font-size:10px;margin-top:12px"><b>Note:</b><br>The above quote is subject to the prevailing Goods and Services Tax (GST) in Singapore.<br>Payment term is 30 days from the date of invoice.</div>
+    <div style="font-size:11px;margin-top:16px">Yours faithfully,</div>`
+    :`<div class="wcf-stmt">This is to confirm the above works have been carried out satisfactorily in accordance with the contract specifications.</div>
     <div class="wcf-sign">
       <div><b>Completed by:</b><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
       <div><b>Verified by:</b><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
     </div>
     <div class="wcf-cert"><b>Certified Job Completed &amp; Costing correct by:</b><br><br>Name / Signature (JTC Officer): ______________________ &nbsp; Date: ______________</div>
-    <div class="wcf-rembox"><div class="wcf-remh">Remarks</div><div class="wcf-remb">${esc(w.remarks||"")}</div></div>
+    <div class="wcf-rembox"><div class="wcf-remh">Remarks</div><div class="wcf-remb">${esc(w.remarks||"")}</div></div>`;
+  return `<div class="wcf-page">
+    <div style="text-align:right;min-height:58px">${companyLogo?`<img src="${companyLogo}" style="max-height:58px">`:""}</div>
+    <div class="wcf-title">${DOCS[key].title}</div>
+    <table class="wcf-hd">${hdHtml}</table>
+    <table class="wcf-tbl2"><thead><tr><th>S/N</th><th>Ref No.<br>(SOR/Star Rate)</th><th>Description</th><th>Quantity</th><th>UOM</th><th>Unit Price<br>($) (B)</th><th>Amount ($)<br>(C) = (A) x (B)</th><th>Type of Service</th><th>Adjustment<br>(%)</th><th>Total Amount ($)<br>(C) x (D)</th><th>Remarks</th></tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr><td colspan="9" class="r"><b>Total Amount (Before GST)</b></td><td class="r"><b>$ ${money2(wcfGrand(L))}</b></td><td></td></tr></tfoot></table>
+    ${foot}
   </div>`;
 }
 function status(i){
@@ -735,7 +748,7 @@ function renderProject(){
   const list=items.filter(i=>filter==="all"||(filter==="wait"&&i.before.length&&!i.after.length)||(filter==="done"&&i.before.length&&i.after.length));
   let h=`<div class="noprint" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
     <span class="psum" style="color:var(--mute);font-size:13px">${items.length} items · ${nb} ${esc(cfg.bl.toLowerCase())} · ${na} ${esc(cfg.al.toLowerCase())}</span>
-    <button class="btn sm" id="wcfb">📑 WCF${proj.wcf&&proj.wcf.on?" ✓":""}</button><select class="btn sm" id="foldsel" title="Folder">${(folderOf(proj)===ARCHIVE?[ARCHIVE,...FOLDERS]:FOLDERS).map(f=>`<option${f===folderOf(proj)?" selected":""}>${esc(f)}</option>`).join("")}</select><button class="btn sm" id="archp">${folderOf(proj)===ARCHIVE?"↩ Restore":"📦 Move to Archive"}</button><button class="btn sm" id="lbl">🏷 Labels</button><button class="btn sm" id="ren">Rename</button><button class="btn sm" id="rep">📄 Report / PDF</button><button class="btn sm" id="wrd">📝 Word</button><button class="btn sm" id="bkpp">💾 Backup</button>${isAdmin?`<button class="btn sm" id="jsonp">⬇ JSON</button>`:""}<button class="btn sm danger" id="delp">Delete</button></div>
+    <button class="btn sm" id="ceb">📄 CE${proj.ce&&proj.ce.on?" ✓":""}</button><button class="btn sm" id="wcfb">📑 WCF${proj.wcf&&proj.wcf.on?" ✓":""}</button><select class="btn sm" id="foldsel" title="Folder">${(folderOf(proj)===ARCHIVE?[ARCHIVE,...FOLDERS]:FOLDERS).map(f=>`<option${f===folderOf(proj)?" selected":""}>${esc(f)}</option>`).join("")}</select><button class="btn sm" id="archp">${folderOf(proj)===ARCHIVE?"↩ Restore":"📦 Move to Archive"}</button><button class="btn sm" id="lbl">🏷 Labels</button><button class="btn sm" id="ren">Rename</button><button class="btn sm" id="rep">📄 Report / PDF</button><button class="btn sm" id="wrd">📝 Word</button><button class="btn sm" id="bkpp">💾 Backup</button>${isAdmin?`<button class="btn sm" id="jsonp">⬇ JSON</button>`:""}<button class="btn sm danger" id="delp">Delete</button></div>
   ${proj.kind==="batch"?`<label class="btn primary noprint" style="display:block;text-align:center;margin-bottom:10px">📷 Upload batch of photos<input type="file" accept="image/*" multiple class="batchIn" style="display:none"></label>`:""}
   ${isDef?"":`<div class="chips noprint">
     <button class="chip ${filter==="all"?"on":""}" data-f="all">All (${items.length})</button>
@@ -961,7 +974,7 @@ function bindProject(){
   const jp=$("#jsonp");if(jp)jp.onclick=()=>exportJson(proj);
   const rp=$("#rep");if(rp)rp.onclick=report;
   const wr=$("#wrd");if(wr)wr.onclick=exportDocx;
-  const wb=$("#wcfb");if(wb)wb.onclick=openWcfSheet;
+  const wb=$("#wcfb");if(wb)wb.onclick=()=>openWcfSheet("wcf");const cb=$("#ceb");if(cb)cb.onclick=()=>openWcfSheet("ce");
 
 }
 
@@ -1241,7 +1254,7 @@ function report(){
   view="report";
   $("#fab").style.display="none";
   let h=`<div class="noprint" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center"><button class="btn" id="rb">‹ Back</button><button class="btn primary" onclick="window.print()">🖨 Print / Save as PDF</button><button class="btn primary" id="rw">📝 Word (.docx)</button>${cfg.stamp?`<label style="font-size:13px;color:var(--mute)">Report date <input type="datetime-local" id="rdate" value="${toLocalInput(reportT)}" style="font:inherit;padding:5px;border:1px solid var(--line);border-radius:8px"></label>`:""}</div>
-  <h2 style="margin:0 0 4px;${proj.wcf&&proj.wcf.on?'break-before:page;':''}">${esc(proj.name)}</h2><div style="color:#666;margin-bottom:14px">${proj.kind==="batch"?"":proj.kind==="defect"?"Photo log":esc(cfg.bl)+" / "+esc(cfg.al)+" photo report"}${cfg.stamp?`${proj.kind==="batch"?"":" · "}<span id="rhead">${fmt(reportT)}</span>`:""}</div>`;
+  <h2 style="margin:0 0 4px;${(proj.wcf&&proj.wcf.on)||(proj.ce&&proj.ce.on)?'break-before:page;':''}">${esc(proj.name)}</h2><div style="color:#666;margin-bottom:14px">${proj.kind==="batch"?"":proj.kind==="defect"?"Photo log":esc(cfg.bl)+" / "+esc(cfg.al)+" photo report"}${cfg.stamp?`${proj.kind==="batch"?"":" · "}<span id="rhead">${fmt(reportT)}</span>`:""}</div>`;
   if(isList(proj.kind)){h+=items.map((i,n)=>`<div class="rp-item"><h4>#${n+1} ${esc(i.name||"(no name)")}</h4>${i.notes?`<div class="dt" style="margin-bottom:6px">${esc(i.notes)}</div>`:""}<div class="rp-dgrid">${i.extra.length?i.extra.map(p=>stampImg(p)).join(""):'<div class="dt">— no photo —</div>'}</div></div>`).join("");}
   else items.forEach((i,n)=>{
     const col=(ph)=>ph.length?ph.map(p=>stampImg(p)).join(""):'<div class="dt">— no photo —</div>';
@@ -1249,7 +1262,7 @@ function report(){
       <div class="rp-cols"><div><b>${esc(cfg.bl.toUpperCase())}</b>${col(i.before)}</div><div><b>${esc(cfg.al.toUpperCase())}</b>${col(i.after)}</div></div>
       ${i.extra.length?`<div style="margin-top:8px"><b style="font-size:12px;color:#555">${esc(cfg.xlabel.toUpperCase())}</b><div class="rp-ex">${i.extra.map(p=>`<img src="${p.d}">`).join("")}</div></div>`:""}</div>`;
   });
-  { const k=h.indexOf("<h2"); h=h.slice(0,k)+wcfReportHtml()+h.slice(k); }
+  { const k=h.indexOf("<h2"); h=h.slice(0,k)+wcfReportHtml("ce")+wcfReportHtml("wcf")+h.slice(k); }
   $("#main").innerHTML=h;
   if(isList(proj.kind)){const w=$("#rw");if(w)w.style.display="none"}
   document.querySelectorAll("#main .rp-cols img,#main .rp-ex img").forEach(im=>{const f=()=>{if(im.naturalWidth>im.naturalHeight)im.classList.add("ls")};im.complete?f():im.addEventListener("load",f)});
