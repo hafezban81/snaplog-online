@@ -257,7 +257,8 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
     <button class="btn sm" id="wcfAdd">+ Add line</button>
     <div class="dt" id="wcfTot" style="margin-top:8px;font-size:13px"></div>
     <div id="wcfSignBox" style="display:none"><label>Signatory name</label><input type="text" id="wcfSignName"><label>Position</label><input type="text" id="wcfSignPos"><label>Sign date</label><input type="date" id="wcfSignDate">
-      <label>Second signatory name (optional)</label><input type="text" id="wcfSign2Name"><label>Second position</label><input type="text" id="wcfSign2Pos"><label>Second sign date</label><input type="date" id="wcfSign2Date"></div>
+      <button type="button" class="btn sm" id="wcfSign2Btn" style="display:none;margin-top:6px">+ Add second signatory</button>
+      <div id="wcfSign2Box" style="display:none"><label>Second signatory name</label><input type="text" id="wcfSign2Name"><label>Second position</label><input type="text" id="wcfSign2Pos"><label>Second sign date</label><input type="date" id="wcfSign2Date"></div></div>
 
     <div class="acts stick" style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" id="wcfCancel">Cancel</button><button class="btn primary" id="wcfSave">Save</button></div>
   </div>
@@ -303,7 +304,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.15";
+const APP_VER="2026-12-06.16";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -688,6 +689,9 @@ function openWcfSheet(key="wcf"){
   $("#wcfQDateBox").style.display=isCE?"":"none";
   $("#wcfQDate").value=isCE?(w.qdate||todayISO()):"";
   $("#wcfSignBox").style.display=isCE?"":"none";
+  const showS2=isCE&&!!(w.sign2Name||w.sign2Pos||w.sign2Date);
+  $("#wcfSign2Box").style.display=showS2?"":"none";
+  $("#wcfSign2Btn").style.display=isCE&&!showS2?"":"none";
   $("#wcfSign2Name").value=isCE?(w.sign2Name||""):"";$("#wcfSign2Pos").value=isCE?(w.sign2Pos||""):"";$("#wcfSign2Date").value=isCE?(w.sign2Date||""):"";
   $("#wcfSignName").value=isCE?(w.signName||""):"";$("#wcfSignPos").value=isCE?(w.signPos||""):"";$("#wcfSignDate").value=isCE?(w.signDate||""):"";
   $("#wcfRefLbl").textContent=isCE?"Our ref":"CBRE ref no.";
@@ -698,6 +702,7 @@ function openWcfSheet(key="wcf"){
   wcfRenderDraft();
   $("#wcfm").classList.add("on");
 }
+$("#wcfSign2Btn").onclick=()=>{$("#wcfSign2Box").style.display="";$("#wcfSign2Btn").style.display="none"};
 $("#wcfAdd").onclick=()=>{wcfDraft.push({sor:"",desc:"",type:"",qty:0,uom:"",price:0,remarks:""});wcfRenderDraft()};
 $("#wcfDate").onchange=wcfTotal;
 $("#wcfCancel").onclick=()=>$("#wcfm").classList.remove("on");
