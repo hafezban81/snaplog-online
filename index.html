@@ -246,6 +246,7 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
     <label id="wcfReqLbl">Requested by</label><input type="text" id="wcfReq">
     <label id="wcfDateLbl">Service date (the rate for each work type is picked for this date)</label><input type="date" id="wcfDate">
     <div id="wcfQDateBox" style="display:none"><label>Quote date</label><input type="date" id="wcfQDate"></div>
+    <div id="wcfSignBox" style="display:none"><label>Signatory name</label><input type="text" id="wcfSignName"><label>Position</label><input type="text" id="wcfSignPos"><label>Sign date</label><input type="date" id="wcfSignDate"></div>
     <label>Location</label><input type="text" id="wcfLoc">
     <label>Remarks (box at the bottom of the form)</label><input type="text" id="wcfRem">
     <label>Company logo (top right of the form)</label>
@@ -300,7 +301,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.12";
+const APP_VER="2026-12-06.13";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -684,6 +685,8 @@ function openWcfSheet(key="wcf"){
   $("#wcfDateLbl").textContent=isCE?"Rate date (the rate for each work type is picked for this date)":"Service date (the rate for each work type is picked for this date)";
   $("#wcfQDateBox").style.display=isCE?"":"none";
   $("#wcfQDate").value=isCE?(w.qdate||todayISO()):"";
+  $("#wcfSignBox").style.display=isCE?"":"none";
+  $("#wcfSignName").value=isCE?(w.signName||""):"";$("#wcfSignPos").value=isCE?(w.signPos||""):"";$("#wcfSignDate").value=isCE?(w.signDate||""):"";
   $("#wcfRefLbl").textContent=isCE?"Our ref":"CBRE ref no.";
   $("#wcfReqLbl").textContent=isCE?"Attention":"Requested by";
   $("#wcfLinesT").textContent=nm+" lines";$("#wcfOnLbl").textContent=`Use a ${nm} for this project`;
@@ -696,7 +699,7 @@ $("#wcfAdd").onclick=()=>{wcfDraft.push({sor:"",desc:"",type:"",qty:0,uom:"",pri
 $("#wcfDate").onchange=wcfTotal;
 $("#wcfCancel").onclick=()=>$("#wcfm").classList.remove("on");
 $("#wcfSave").onclick=async()=>{
-  const w={qdate:$("#wcfQDate").value||"",on:$("#wcfOn").checked,job:$("#wcfJob").value.trim(),ref:$("#wcfRef").value.trim(),po:$("#wcfPo").value.trim(),req:$("#wcfReq").value.trim(),date:$("#wcfDate").value||"",loc:$("#wcfLoc").value.trim(),remarks:$("#wcfRem").value.trim(),lines:wcfDraft.filter(l=>l.sor||l.desc||l.qty||l.price)};
+  const w={qdate:$("#wcfQDate").value||"",signName:$("#wcfSignName").value.trim(),signPos:$("#wcfSignPos").value.trim(),signDate:$("#wcfSignDate").value||"",on:$("#wcfOn").checked,job:$("#wcfJob").value.trim(),ref:$("#wcfRef").value.trim(),po:$("#wcfPo").value.trim(),req:$("#wcfReq").value.trim(),date:$("#wcfDate").value||"",loc:$("#wcfLoc").value.trim(),remarks:$("#wcfRem").value.trim(),lines:wcfDraft.filter(l=>l.sor||l.desc||l.qty||l.price)};
   busy("Saving…");
   const nm=DOCS[docKey].name;
   try{J(await sb.from("snaplog_projects").update({[docKey]:w}).eq("id",proj.id));proj[docKey]=w;logAct(w.on?`Turned on ${nm}`:`Turned off ${nm}`,proj.name)}
@@ -720,10 +723,7 @@ function wcfReportHtml(key="wcf"){
     ?`<div style="font-size:11px;margin-top:14px">If the amount is agreeable to you, kindly issue a Purchase Order for us to proceed with the services. Thank you.</div>
     <div style="font-size:10px;margin-top:12px"><b>Note:</b><br>The above quote is subject to the prevailing Goods and Services Tax (GST) in Singapore.<br>Payment term is 30 days from the date of invoice.</div>
     <div style="font-size:11px;margin-top:16px">Yours faithfully,</div>
-    <div class="wcf-sign">
-      <div><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
-      <div><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
-    </div>`
+    <div style="margin-top:16px;width:50%;font-size:11px"><div class="sigbox"></div>Name: ${esc(w.signName||"______________________")}<br>Position: ${esc(w.signPos||"______________________")}<br>Date: ${w.signDate?d2(w.signDate):"______________________"}</div>`
     :`<div class="wcf-stmt">This is to confirm the above works have been carried out satisfactorily in accordance with the contract specifications.</div>
     <div class="wcf-sign">
       <div><b>Completed by:</b><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
