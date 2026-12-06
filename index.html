@@ -238,11 +238,11 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
 
 <div class="modal" id="wcfm">
   <div class="sheet">
-    <h3>Work Completion Form (optional)</h3>
+    <h3 id="wcfTitleT">Work Completion Form (optional)</h3>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;margin-top:4px"><input type="checkbox" id="wcfOn" style="width:auto"> <span id="wcfOnLbl">Use a WCF for this project</span></label>
     <label id="wcfJobLbl">Client / job</label><input type="text" id="wcfJob">
     <label id="wcfRefLbl">CBRE ref no.</label><input type="text" id="wcfRef">
-    <label>PO no.</label><input type="text" id="wcfPo">
+    <label id="wcfPoLbl">PO no.</label><input type="text" id="wcfPo">
     <label id="wcfReqLbl">Requested by</label><input type="text" id="wcfReq">
     <label>Service date (the rate for each work type is picked for this date)</label><input type="date" id="wcfDate">
     <label>Location</label><input type="text" id="wcfLoc">
@@ -299,7 +299,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.6";
+const APP_VER="2026-12-06.7";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -668,6 +668,8 @@ function showSorSugg(row,n,q){
 function openWcfSheet(key="wcf"){
   docKey=key;const w=proj[key]||{};const nm=DOCS[key].name;
   const isCE=key==="ce";
+  $("#wcfTitleT").textContent=DOCS[key].title+" (optional)";
+  $("#wcfPoLbl").style.display=$("#wcfPo").style.display=isCE?"none":"";
   $("#wcfJobLbl").textContent=isCE?"RE (subject)":"Client / job";
   $("#wcfRefLbl").textContent=isCE?"Our ref":"CBRE ref no.";
   $("#wcfReqLbl").textContent=isCE?"Attention":"Requested by";
@@ -696,7 +698,7 @@ function wcfReportHtml(key="wcf"){
   const L=wcfLines(proj,key),date=wcfDate(proj,key);
   const d2=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"}).replace(/ /g,"-"):"";
   const hd=isCE
-    ?[["Our Ref:",w.ref],["PO No.:",w.po],["Date:",d2(date)],["Attention:",w.req],["RE:",w.job]]
+    ?[["Our Ref:",w.ref],["Date:",d2(date)],["Attention:",w.req],["RE:",w.job]]
     :[["CBRE Ref. No.:",w.ref],["Requested By:",w.req],["JTC PO Number:",w.po],["Service Date:",d2(date)],["Description:",w.job],["Location:",w.loc]];
   const hdHtml=hd.map(([k,v])=>`<tr><td class="wk">${k}</td><td>${esc(v||"")}</td></tr>`).join("");
   const blank='<tr>'+'<td>&nbsp;</td>'.repeat(11)+'</tr>';
