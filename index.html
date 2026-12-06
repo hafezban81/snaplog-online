@@ -299,7 +299,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.3";
+const APP_VER="2026-12-06.4";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -599,6 +599,7 @@ function wcfRowHtml(l,n){
     <div class="r r1"><input data-k="sor" placeholder="SOR ref" value="${esc(l.sor)}"><input data-k="desc" placeholder="Description" value="${esc(l.desc)}"></div>
     <div class="r r2"><select data-k="type">${opts}</select><input data-k="qty" type="number" step="0.01" placeholder="Qty" value="${esc(l.qty)}"><input data-k="uom" placeholder="UOM" value="${esc(l.uom)}"><input data-k="price" type="number" step="0.01" placeholder="Unit $" value="${esc(l.price)}"><button class="btn sm danger" data-rm="${n}">✕</button></div>
     <div class="r r3"><input data-k="remarks" placeholder="Remarks (optional)" value="${esc(l.remarks)}"></div>
+    <div class="calc dt" style="margin:2px 2px 4px"></div>
     <div class="sugg" style="display:none"></div>
   </div>`;
 }
@@ -606,6 +607,16 @@ function wcfTotal(){
   const date=$("#wcfDate").value||todayISO();
   const L=wcfDraft.filter(l=>l.sor||l.desc||l.qty||l.price).map(l=>wcfCalc(l,date));
   $("#wcfTot").textContent=L.length?"Total before GST: $"+money2(wcfGrand(L)):"";
+  // per-line breakdown under each row
+  document.querySelectorAll("#wcfLines .wrow").forEach((row,i)=>{
+    const c=row.querySelector(".calc"),l=wcfDraft[i];
+    if(!c||!l)return;
+    if(!(l.sor||l.desc||l.qty||l.price)){c.textContent="";return}
+    const w=wcfCalc(l,date);
+    c.textContent=w.missing
+      ?`Amount $${money2(w.amt)} · no adjustment rate for this work type on ${date}`
+      :`Amount $${money2(w.amt)} · Adj ${w.pct}% · Total $${money2(w.tot)}`;
+  });
 }
 function wcfRenderDraft(){
   const box=$("#wcfLines");
