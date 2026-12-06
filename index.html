@@ -300,7 +300,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.11";
+const APP_VER="2026-12-06.12";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -719,7 +719,11 @@ function wcfReportHtml(key="wcf"){
   const foot=isCE
     ?`<div style="font-size:11px;margin-top:14px">If the amount is agreeable to you, kindly issue a Purchase Order for us to proceed with the services. Thank you.</div>
     <div style="font-size:10px;margin-top:12px"><b>Note:</b><br>The above quote is subject to the prevailing Goods and Services Tax (GST) in Singapore.<br>Payment term is 30 days from the date of invoice.</div>
-    <div style="font-size:11px;margin-top:16px">Yours faithfully,</div>`
+    <div style="font-size:11px;margin-top:16px">Yours faithfully,</div>
+    <div class="wcf-sign">
+      <div><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
+      <div><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
+    </div>`
     :`<div class="wcf-stmt">This is to confirm the above works have been carried out satisfactorily in accordance with the contract specifications.</div>
     <div class="wcf-sign">
       <div><b>Completed by:</b><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
