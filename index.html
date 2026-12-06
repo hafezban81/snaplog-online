@@ -299,7 +299,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.9";
+const APP_VER="2026-12-06.10";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -669,7 +669,13 @@ function showSorSugg(row,n,q){
   });
 }
 function openWcfSheet(key="wcf"){
-  docKey=key;const w=proj[key]||{};const nm=DOCS[key].name;
+  docKey=key;const nm=DOCS[key].name;
+  // First WCF on a project that has a CE: start from the CE. Nothing is saved until Save is pressed.
+  // Service date, PO no. and location are left blank because they belong to the work done.
+  const fromCE=key==="wcf"&&!proj.wcf&&proj.ce;
+  const w=fromCE
+    ?{on:true,ref:proj.ce.ref||"",req:proj.ce.req||"",job:proj.ce.job||"",remarks:proj.ce.remarks||"",lines:proj.ce.lines||[]}
+    :(proj[key]||{});
   const isCE=key==="ce";
   $("#wcfTitleT").textContent=(DOCS[key].title||DOCS[key].name)+" (optional)";
   $("#wcfPoLbl").style.display=$("#wcfPo").style.display=isCE?"none":"";
