@@ -305,7 +305,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.22";
+const APP_VER="2026-12-06.24";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -674,6 +674,29 @@ function showSorSugg(row,n,q){
     };
   });
 }
+// Suggest SOR items for a photo item: open the CE form with a new line whose
+// search is the item's name and notes. Words that never appear in the SOR are
+// dropped, so "water seepage" does not block "glass panes silicone".
+function suggestSorForItem(id){
+  const it=items.find(x=>x.id===id);
+  if(!it)return;
+  const text=[it.name,it.notes].filter(Boolean).join(" ").trim();
+  const words=(text.toLowerCase().match(/[a-z0-9]+/g)||[]).filter(w=>w.length>=3);
+  let useful=words.filter(w=>sorRows.some(r=>(r.ref+" "+r.description).toLowerCase().includes(w)));
+  // If every word together finds nothing, drop the most generic word (the one matching the most SOR rows) until something matches.
+  while(useful.length>1&&!sorSearch(useful.join(" ")).length){
+    const cnt=useful.map(w=>[w,sorRows.filter(r=>(r.ref+" "+r.description).toLowerCase().includes(w)).length]);
+    const common=cnt.reduce((a,b)=>b[1]>a[1]?b:a)[0];
+    useful=useful.filter(w=>w!==common);
+  }
+  openWcfSheet("ce");
+  wcfDraft.push({sor:"",desc:text,type:"",qty:0,uom:"",price:0,remarks:""});
+  wcfRenderDraft();
+  const n=wcfDraft.length-1;
+  const row=document.querySelectorAll("#wcfLines .wrow")[n];
+  if(row)showSorSugg(row,n,useful.join(" "));
+  if(!useful.length)alert("None of the words in this item's name or notes appear in the Schedule of Rates. Type a different description in the new line.");
+}
 function openWcfSheet(key="wcf"){
   docKey=key;const nm=DOCS[key].name;
   // First WCF on a project that has a CE: start from the CE. Nothing is saved until Save is pressed.
@@ -798,7 +821,7 @@ function renderProject(){
     h+=`<div class="grid-h"><div>Item</div><div>📷 ${esc(cfg.bl)}</div><div>✅ ${esc(cfg.al)}</div></div>`;
     if(!list.length)h+='<div class="row"><div style="grid-column:1/4;color:var(--mute);text-align:center;padding:20px">Nothing in this filter.</div></div>';
     for(const i of list){
-      h+=`<div class="row"><div><div class="num"><span>#${items.indexOf(i)+1}</span><button class="btn sm danger" data-del="${i.id}" style="padding:1px 7px">✕</button></div>
+      h+=`<div class="row"><div><div class="num"><span>#${items.indexOf(i)+1}</span><button class="btn sm" data-sor="${i.id}" style="padding:1px 7px">Suggest SOR</button><button class="btn sm danger" data-del="${i.id}" style="padding:1px 7px">✕</button></div>
         <textarea class="nm" rows="2" placeholder="Item / location" data-f="name" data-i="${i.id}">${esc(i.name)}</textarea>
         <textarea class="nt" rows="1" placeholder="Notes" data-f="notes" data-i="${i.id}">${esc(i.notes)}</textarea>${status(i)}</div>
         <div>${cell(i,"before")}</div><div>${cell(i,"after")}<div class="xtra">${cell(i,"extra")}</div></div></div>`;
@@ -952,7 +975,7 @@ function bindDefectDrag(){
 }
 function defectList(){
   if(!items.length)return '<div class="empty">No entries yet.<br>Tap <b>＋ Add entry</b> to record a defect or progress photo.</div>';
-  return items.map((i,n)=>`<div class="card dent" data-id="${i.id}"><div class="num"><span class="grip" title="Drag to reorder" style="cursor:grab;touch-action:none;user-select:none;padding:0 8px;font-size:18px">⠿</span><span>#${n+1}</span><button class="btn sm danger" data-del="${i.id}" style="padding:1px 7px">✕</button></div>
+  return items.map((i,n)=>`<div class="card dent" data-id="${i.id}"><div class="num"><span class="grip" title="Drag to reorder" style="cursor:grab;touch-action:none;user-select:none;padding:0 8px;font-size:18px">⠿</span><span>#${n+1}</span><button class="btn sm" data-sor="${i.id}" style="padding:1px 7px">Suggest SOR</button><button class="btn sm danger" data-del="${i.id}" style="padding:1px 7px">✕</button></div>
     <textarea class="nm" rows="1" placeholder="Title (e.g. Crack near lift lobby)" data-f="name" data-i="${i.id}">${esc(i.name)}</textarea>
     <textarea class="nt" rows="1" placeholder="Note" data-f="notes" data-i="${i.id}">${esc(i.notes)}</textarea>
     <div class="dgrid">${cell(i,"extra")}</div></div>`).join("");
@@ -967,6 +990,7 @@ function bindProject(){
   m.querySelectorAll("input[type=file]:not(.batchIn)").forEach(inp=>inp.onchange=()=>addPhotos(inp));
   m.querySelectorAll("input.batchIn").forEach(inp=>inp.onchange=()=>batchUpload(inp.files));
   m.querySelectorAll(".thumbs img,.one img").forEach(im=>im.onclick=()=>{if(!justDraggedPhoto)openViewer(im.dataset.i,im.dataset.k,+im.dataset.n)});
+  m.querySelectorAll("[data-sor]").forEach(b=>b.onclick=()=>suggestSorForItem(b.dataset.sor));
   m.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Delete this item and its photos?"))return;
     busy("Deleting…");const it=items.find(x=>x.id===b.dataset.del);
