@@ -246,8 +246,6 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
     <label id="wcfReqLbl">Requested by</label><input type="text" id="wcfReq">
     <label id="wcfDateLbl">Service date (the rate for each work type is picked for this date)</label><input type="date" id="wcfDate">
     <div id="wcfQDateBox" style="display:none"><label>Quote date</label><input type="date" id="wcfQDate"></div>
-    <div id="wcfSignBox" style="display:none"><label>Signatory name</label><input type="text" id="wcfSignName"><label>Position</label><input type="text" id="wcfSignPos"><label>Sign date</label><input type="date" id="wcfSignDate">
-      <label>Second signatory name (optional)</label><input type="text" id="wcfSign2Name"><label>Second position</label><input type="text" id="wcfSign2Pos"><label>Second sign date</label><input type="date" id="wcfSign2Date"></div>
     <label>Location</label><input type="text" id="wcfLoc">
     <label>Remarks (box at the bottom of the form)</label><input type="text" id="wcfRem">
     <label>Company logo (top right of the form)</label>
@@ -258,6 +256,9 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
     <div id="wcfLines"></div>
     <button class="btn sm" id="wcfAdd">+ Add line</button>
     <div class="dt" id="wcfTot" style="margin-top:8px;font-size:13px"></div>
+    <div id="wcfSignBox" style="display:none"><label>Signatory name</label><input type="text" id="wcfSignName"><label>Position</label><input type="text" id="wcfSignPos"><label>Sign date</label><input type="date" id="wcfSignDate">
+      <label>Second signatory name (optional)</label><input type="text" id="wcfSign2Name"><label>Second position</label><input type="text" id="wcfSign2Pos"><label>Second sign date</label><input type="date" id="wcfSign2Date"></div>
+
     <div class="acts stick" style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" id="wcfCancel">Cancel</button><button class="btn primary" id="wcfSave">Save</button></div>
   </div>
 </div>
@@ -302,7 +303,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.14";
+const APP_VER="2026-12-06.15";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
