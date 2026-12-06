@@ -305,7 +305,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.24";
+const APP_VER="2026-12-06.25";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -573,7 +573,7 @@ function sorSearch(q){
   if(!t.length||t.join("").length<2||!sorRows.length)return[];
   const out=[];
   for(const r of sorRows){
-    const hay=(r.ref+" "+r.description).toLowerCase();
+    const hay=sorHay(r);
     if(t.every(w=>hay.includes(w))){out.push(r);if(out.length>=8)break}
   }
   return out;
@@ -654,9 +654,9 @@ const sorTypeFor=section=>{
   if(!kw)return"";
   return wcfTypes().find(t=>t.toLowerCase().includes(kw.toLowerCase()))||"";
 };
-function showSorSugg(row,n,q){
+function showSorSugg(row,n,q,hits){
   const box=row.querySelector(".sugg");
-  const hits=sorSearch(q);
+  if(hits==null)hits=sorSearch(q);
   if(!hits.length){box.style.display="none";box.innerHTML="";return}
   box.innerHTML=hits.map((r,i)=>`<button type="button" class="sorpick" data-i="${i}"><b>${esc(r.ref)}</b> ${esc(r.description)}<span class="dt">${esc(r.uom||"")} · $${money2(r.rate)} · ${esc(r.section)}</span></button>`).join("");
   box.style.display="block";
@@ -674,28 +674,275 @@ function showSorSugg(row,n,q){
     };
   });
 }
-// Suggest SOR items for a photo item: open the CE form with a new line whose
-// search is the item's name and notes. Words that never appear in the SOR are
-// dropped, so "water seepage" does not block "glass panes silicone".
+// Everyday words for Suggest SOR. Each word is its own OR group: the original
+// word, when it is a real SOR word and is not in SOR_SYN_DROP, or any synonym.
+// Different words are still combined with AND. If that finds nothing, the most
+// common group is dropped until something matches, same as before.
+// Phrases ("tube light", "toilet bowl", "roof leak") are taken first, longest first.
+// A space and a hyphen count as the same break, and a trailing plural s is allowed.
+/* sor-suggest:start */
+const SOR_SYN_DROP={
+  ant:1,rat:1,rust:1,pan:1,wc:1,trim:1,led:1,
+  trip:1,jam:1,choke:1,burnt:1,t5:1,t8:1,lock:1,
+  db:1 // "db" sits inside hardboard and padbolt
+};
+// "spoilt" / "rosak" mean the thing is broken. They narrow a search when a rate
+// really says faulty, defective or damaged. Fluorescent fittings are listed more
+// often than the word "damaged", so a plain count would throw "tube light" away
+// and keep "damaged concrete". These words are dropped first when they never
+// share a row with the item. On their own they still search those SOR words.
+const SOR_SYN_SOFT={spoil:1,spoilt:1,rosak:1,defect:1,failed:1};
+const SOR_SYN_SHORT={db:1,sdb:1,mdb:1,rcd:1,t5:1,t8:1,wc:1};
+const SOR_SYN={
+  // Water / leaks  (note: "seepage" is NOT in the SOR; "leak" already is)
+  seepage: ["leaking", "leakage"],
+  seep: ["leaking", "leakage"],
+  dripping: ["leaking", "leakage"],
+  "roof leak": ["leaking", "waterproofing"],
+  "gutter leak": ["gutter", "leaking"],
+  bocor: ["leaking", "leakage"],
+
+  // Cracks / making good
+  cracking: ["cracks", "cracked"],
+  fracture: ["cracks", "cracked"],
+  chipped: ["cracked", "damaged"],
+  grout: ["grouting"],
+
+  // Air-con  (most ACMV rows say FCU, compressor or fan coil, not "aircon")
+  aircon: ["air-conditioner", "FCU"],
+  aircond: ["air-conditioner", "FCU"],
+  "air con": ["air-conditioner", "FCU"],
+  "air-con": ["air-conditioner", "FCU"],
+  airconditioning: ["air-conditioner", "FCU"],
+  acmv: ["air-conditioner", "FCU"],
+  hvac: ["air-conditioner", "FCU"],
+  "cassette ac": ["cassette type", "FCU"],
+  vrf: ["VRV", "air-conditioner"],
+  "gas topup": ["refrigerant"],
+  "top up gas": ["refrigerant"],
+
+  // Lighting
+  "tube light": ["fluorescent"],
+  tubelight: ["fluorescent"],
+  bulb: ["lamp", "fluorescent"],
+  t8: ["fluorescent"],
+  t5: ["fluorescent"],
+  lampu: ["lamp", "fluorescent"],
+
+  // Drain chokage (none of choke / chokage / clog / blocked appear in the SOR)
+  chokage: ["obstructions", "rodding", "jetting"],
+  choke: ["obstructions", "rodding", "jetting"],
+  choked: ["obstructions", "rodding", "jetting"],
+  clog: ["obstructions", "rodding", "jetting"],
+  clogged: ["obstructions", "rodding", "jetting"],
+  blockage: ["obstructions", "rodding", "jetting"],
+  blocked: ["obstructions", "rodding", "jetting"],
+  "drain choked": ["obstructions", "rodding"],
+  longkang: ["drain", "grating"],
+
+  // Rust / peeling paint
+  rusted: ["rusty", "corroded"],
+  rust: ["rusty", "corroded"],
+  oxidised: ["rusty", "corroded"],
+  peel: ["paint", "emulsion"],
+  peeling: ["paint", "emulsion"],
+  flaking: ["paint", "emulsion"],
+  faded: ["paint", "emulsion"],
+  "peeling paint": ["paint", "emulsion"],
+
+  // Faulty / spoilt
+  spoil: ["faulty", "defective", "damaged"],
+  spoilt: ["faulty", "defective", "damaged"],
+  rosak: ["faulty", "defective", "damaged"],
+  defect: ["defective", "faulty"],
+  failed: ["defective", "faulty"],
+
+  // Taps, toilets, sanitary
+  faucet: ["tap", "bib"],
+  bibcock: ["bib", "stopcock"],
+  "bib cock": ["bib"],
+  "basin mixer": ["pillar", "tap"],
+  "mixer tap": ["pillar", "tap"],
+  "toilet bowl": ["toilet"],
+  "wc pan": ["toilet", "pedestal"],
+  wc: ["toilet", "cistern"],
+  tandas: ["toilet", "cistern"],
+  ballcock: ["ball cock"],
+  ptrap: ["bottle trap"],
+  "p trap": ["bottle trap"],
+  "inspection chamber": ["manhole"],
+  paip: ["pipe"],
+
+  // Gutters, roof, ceiling, tiles
+  guttering: ["gutter", "rainwater"],
+  spout: ["gutter", "downpipe"],
+  plasterboard: ["gypsum"],
+  "ceiling board": ["ceiling boards", "gypsum"],
+  bumbung: ["roof", "waterproofing"],
+  jubin: ["tiles"],
+
+  // Doors, windows, ironmongery
+  pane: ["panes", "glass"],
+  "window pane": ["panes", "glass"],
+  tingkap: ["window", "panes"],
+  pintu: ["door"],
+  lock: ["lockset"],
+  "door lock": ["lockset"],
+  "door hinge": ["hinges"],
+  louver: ["louvre"],
+
+  // Electrical
+  socket: ["outlet"],
+  "power point": ["outlet"],
+  powerpoint: ["outlet"],
+  db: ["mcb"],
+  sdb: ["mcb"],
+  mdb: ["mcb"],
+  rcd: ["rccb", "elcb"],
+  "distribution board": ["mcb"],
+  "db box": ["mcb"],
+  "earth leakage": ["elcb", "rccb"],
+  extractor: ["exhaust"],
+  "exhaust fan": ["exhaust fan"],
+  kipas: ["fan", "exhaust"],
+
+  // Fire / emergency
+  "fire ext": ["extinguisher"],
+  breakglass: ["breakglass", "call-point"],
+  "break glass": ["breakglass", "call-point"],
+  "call point": ["call-point", "call point"],
+  "breeching inlet": ["breeching"],
+
+  // CCTV, barriers, shutters, auto doors, dock levellers
+  "car park barrier": ["carpark", "vehicular"],
+  "boom barrier": ["carpark", "vehicular", "traffic"],
+  "barrier gate": ["carpark", "vehicular"],
+  "auto barrier": ["vehicular", "carpark"],
+  "auto door": ["photocell", "automated"],
+  autodoor: ["photocell", "automated"],
+  "auto-door": ["photocell", "automated"],
+  "door sensor": ["photocell"],
+  leveler: ["leveller", "dockleveler"],
+  "dock leveler": ["leveller", "dockleveler"],
+  "dock leveller": ["leveller", "dockleveler"],
+
+  // Pest  (there is no "cockroach" wording in the SOR)
+  cockroach: ["insecticide", "fogging", "insect"],
+  rat: ["rats", "rodent"],
+  ant: ["insecticide", "insect"],
+  wasp: ["hornet", "bee"],
+
+  // Grass / trees / vegetation  (no "pruning" or "tree cutting" phrase)
+  trimming: ["trees", "vegetation"],
+  prune: ["trees", "vegetation"],
+  pruning: ["trees", "vegetation"],
+  "tree trim": ["trees", "vegetation"],
+  "tree cutting": ["trees"],
+  "cut grass": ["cutting", "grass"],
+  mowing: ["cutting", "grass"],
+  landscaping: ["vegetation"],
+
+  // Mechanical faults
+  burnt: ["overhaul"],
+  stuck: ["jammed"],
+  jam: ["jammed"]
+};
+const sorHayCache=new WeakMap();
+function sorHay(r){
+  let h=sorHayCache.get(r);
+  if(h==null){h=(r.ref+" "+r.description).toLowerCase();sorHayCache.set(r,h)}
+  return h;
+}
+let sorSeenRows=null,sorSeen=null;
+function sorHasTerm(term){
+  if(sorSeenRows!==sorRows){sorSeenRows=sorRows;sorSeen=new Map()}
+  let v=sorSeen.get(term);
+  if(v!=null)return v;
+  v=sorRows.some(r=>sorHay(r).includes(term));
+  sorSeen.set(term,v);
+  return v;
+}
+function sorSynTerms(key){
+  const terms=[];
+  const add=t=>{
+    t=(t||"").toLowerCase();
+    if(!t||terms.includes(t))return;
+    if(sorHasTerm(t))terms.push(t);
+  };
+  if(!SOR_SYN_DROP[key])add(key);
+  const syns=SOR_SYN[key];
+  if(syns)for(const s of syns)add(s);
+  return terms;
+}
+function sorPhraseRe(phrase){
+  const parts=phrase.toLowerCase().split(/[\s-]+/).filter(Boolean).map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  return new RegExp("(^|[^a-z0-9])(?:"+parts.join("[\\s-]+")+")s?(?![a-z0-9])","gi");
+}
+function sorSuggestGroups(text){
+  let src=(text||"").toLowerCase();
+  const groups=[],seen=new Set();
+  const push=(terms,soft)=>{
+    if(!terms.length)return;
+    const sig=(soft?"s:":"h:")+terms.join("\n");
+    if(seen.has(sig))return;
+    seen.add(sig);
+    groups.push({terms,soft:!!soft});
+  };
+  const phrases=Object.keys(SOR_SYN).filter(k=>/[\s-]/.test(k)).sort((a,b)=>b.length-a.length||a.localeCompare(b));
+  for(const phrase of phrases){
+    const terms=sorSynTerms(phrase);
+    if(!terms.length)continue;
+    const next=src.replace(sorPhraseRe(phrase),"$1 ");
+    if(next!==src){src=next;push(terms,SOR_SYN_SOFT[phrase])}
+  }
+  const words=src.match(/[a-z0-9]+/g)||[];
+  for(const w of words){
+    if(w.length<3&&!SOR_SYN_SHORT[w])continue;
+    push(sorSynTerms(w),SOR_SYN_SOFT[w]);
+  }
+  return groups;
+}
+function sorCountTerms(terms){
+  let n=0;
+  for(const r of sorRows)if(terms.some(w=>sorHay(r).includes(w)))n++;
+  return n;
+}
+function sorGroupHits(groups,limit){
+  if(!groups.length||!sorRows.length)return[];
+  const out=[];
+  for(const r of sorRows){
+    const hay=sorHay(r);
+    if(groups.every(g=>g.terms.some(w=>hay.includes(w)))){out.push(r);if(out.length>=limit)break}
+  }
+  return out;
+}
+function sorSuggest(text){
+  const groups=sorSuggestGroups(text).map(g=>({terms:g.terms,soft:g.soft,c:sorCountTerms(g.terms)}));
+  while(groups.length>1&&!sorGroupHits(groups,1).length){
+    const hard=groups.some(g=>!g.soft);
+    const pool=(hard&&groups.some(g=>g.soft))?groups.filter(g=>g.soft):groups;
+    let bi=groups.indexOf(pool[0]);
+    for(const g of pool){const i=groups.indexOf(g);if(g.c>groups[bi].c)bi=i}
+    groups.splice(bi,1);
+  }
+  return{groups:groups.map(g=>g.terms),hits:sorGroupHits(groups,8)};
+}
+/* sor-suggest:end */
+// Suggest SOR items for a photo item. Opens the CE form with a new line whose
+// description is the item's name and notes, and shows Schedule of Rates matches
+// under that line. Nothing is saved until the CE is saved.
 function suggestSorForItem(id){
   const it=items.find(x=>x.id===id);
   if(!it)return;
   const text=[it.name,it.notes].filter(Boolean).join(" ").trim();
-  const words=(text.toLowerCase().match(/[a-z0-9]+/g)||[]).filter(w=>w.length>=3);
-  let useful=words.filter(w=>sorRows.some(r=>(r.ref+" "+r.description).toLowerCase().includes(w)));
-  // If every word together finds nothing, drop the most generic word (the one matching the most SOR rows) until something matches.
-  while(useful.length>1&&!sorSearch(useful.join(" ")).length){
-    const cnt=useful.map(w=>[w,sorRows.filter(r=>(r.ref+" "+r.description).toLowerCase().includes(w)).length]);
-    const common=cnt.reduce((a,b)=>b[1]>a[1]?b:a)[0];
-    useful=useful.filter(w=>w!==common);
-  }
+  const hits=sorSuggest(text).hits;
   openWcfSheet("ce");
   wcfDraft.push({sor:"",desc:text,type:"",qty:0,uom:"",price:0,remarks:""});
   wcfRenderDraft();
   const n=wcfDraft.length-1;
   const row=document.querySelectorAll("#wcfLines .wrow")[n];
-  if(row)showSorSugg(row,n,useful.join(" "));
-  if(!useful.length)alert("None of the words in this item's name or notes appear in the Schedule of Rates. Type a different description in the new line.");
+  if(row)showSorSugg(row,n,"",hits);
+  if(!hits.length)alert("None of the words in this item's name or notes appear in the Schedule of Rates. Type a different description in the new line.");
 }
 function openWcfSheet(key="wcf"){
   docKey=key;const nm=DOCS[key].name;
