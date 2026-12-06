@@ -244,7 +244,8 @@ img.ghost{position:fixed;pointer-events:none;z-index:999;opacity:.9;object-fit:c
     <label id="wcfRefLbl">CBRE ref no.</label><input type="text" id="wcfRef">
     <label id="wcfPoLbl">PO no.</label><input type="text" id="wcfPo">
     <label id="wcfReqLbl">Requested by</label><input type="text" id="wcfReq">
-    <label>Service date (the rate for each work type is picked for this date)</label><input type="date" id="wcfDate">
+    <label id="wcfDateLbl">Service date (the rate for each work type is picked for this date)</label><input type="date" id="wcfDate">
+    <div id="wcfQDateBox" style="display:none"><label>Quote date</label><input type="date" id="wcfQDate"></div>
     <label>Location</label><input type="text" id="wcfLoc">
     <label>Remarks (box at the bottom of the form)</label><input type="text" id="wcfRem">
     <label>Company logo (top right of the form)</label>
@@ -299,7 +300,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.10";
+const APP_VER="2026-12-06.11";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -680,6 +681,9 @@ function openWcfSheet(key="wcf"){
   $("#wcfTitleT").textContent=(DOCS[key].title||DOCS[key].name)+" (optional)";
   $("#wcfPoLbl").style.display=$("#wcfPo").style.display=isCE?"none":"";
   $("#wcfJobLbl").textContent=isCE?"RE (subject)":"Client / job";
+  $("#wcfDateLbl").textContent=isCE?"Rate date (the rate for each work type is picked for this date)":"Service date (the rate for each work type is picked for this date)";
+  $("#wcfQDateBox").style.display=isCE?"":"none";
+  $("#wcfQDate").value=isCE?(w.qdate||todayISO()):"";
   $("#wcfRefLbl").textContent=isCE?"Our ref":"CBRE ref no.";
   $("#wcfReqLbl").textContent=isCE?"Attention":"Requested by";
   $("#wcfLinesT").textContent=nm+" lines";$("#wcfOnLbl").textContent=`Use a ${nm} for this project`;
@@ -692,7 +696,7 @@ $("#wcfAdd").onclick=()=>{wcfDraft.push({sor:"",desc:"",type:"",qty:0,uom:"",pri
 $("#wcfDate").onchange=wcfTotal;
 $("#wcfCancel").onclick=()=>$("#wcfm").classList.remove("on");
 $("#wcfSave").onclick=async()=>{
-  const w={on:$("#wcfOn").checked,job:$("#wcfJob").value.trim(),ref:$("#wcfRef").value.trim(),po:$("#wcfPo").value.trim(),req:$("#wcfReq").value.trim(),date:$("#wcfDate").value||"",loc:$("#wcfLoc").value.trim(),remarks:$("#wcfRem").value.trim(),lines:wcfDraft.filter(l=>l.sor||l.desc||l.qty||l.price)};
+  const w={qdate:$("#wcfQDate").value||"",on:$("#wcfOn").checked,job:$("#wcfJob").value.trim(),ref:$("#wcfRef").value.trim(),po:$("#wcfPo").value.trim(),req:$("#wcfReq").value.trim(),date:$("#wcfDate").value||"",loc:$("#wcfLoc").value.trim(),remarks:$("#wcfRem").value.trim(),lines:wcfDraft.filter(l=>l.sor||l.desc||l.qty||l.price)};
   busy("Saving…");
   const nm=DOCS[docKey].name;
   try{J(await sb.from("snaplog_projects").update({[docKey]:w}).eq("id",proj.id));proj[docKey]=w;logAct(w.on?`Turned on ${nm}`:`Turned off ${nm}`,proj.name)}
@@ -707,7 +711,7 @@ function wcfReportHtml(key="wcf"){
   const L=wcfLines(proj,key),date=wcfDate(proj,key);
   const d2=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"}).replace(/ /g,"-"):"";
   const hd=isCE
-    ?[["Our Ref:",w.ref],["Date:",d2(date)],["Attention:",w.req],["RE:",w.job]]
+    ?[["Our Ref:",w.ref],["Date:",d2(w.qdate||todayISO())],["Attention:",w.req],["RE:",w.job]]
     :[["CBRE Ref. No.:",w.ref],["Requested By:",w.req],["JTC PO Number:",w.po],["Service Date:",d2(date)],["Description:",w.job],["Location:",w.loc]];
   const hdHtml=hd.map(([k,v])=>`<tr><td class="wk">${k}</td><td>${esc(v||"")}</td></tr>`).join("");
   const blank='<tr>'+'<td>&nbsp;</td>'.repeat(11)+'</tr>';
