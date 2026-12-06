@@ -299,7 +299,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.8";
+const APP_VER="2026-12-06.9";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -574,7 +574,7 @@ function sorSearch(q){
 }
 const todayISO=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Singapore"});
 const money2=n=>Number(n||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-const DOCS={wcf:{name:"WCF",title:"Work Completion Form"},ce:{name:"CE",title:"Quotation"}};
+const DOCS={wcf:{name:"WCF",title:"Work Completion Form"},ce:{name:"CE",title:""}};
 let docKey="wcf";
 function wcfDate(p,key="wcf"){return (p&&p[key]&&p[key].date)||todayISO()}
 function rateFor(type,date){
@@ -671,7 +671,7 @@ function showSorSugg(row,n,q){
 function openWcfSheet(key="wcf"){
   docKey=key;const w=proj[key]||{};const nm=DOCS[key].name;
   const isCE=key==="ce";
-  $("#wcfTitleT").textContent=DOCS[key].title+" (optional)";
+  $("#wcfTitleT").textContent=(DOCS[key].title||DOCS[key].name)+" (optional)";
   $("#wcfPoLbl").style.display=$("#wcfPo").style.display=isCE?"none":"";
   $("#wcfJobLbl").textContent=isCE?"RE (subject)":"Client / job";
   $("#wcfRefLbl").textContent=isCE?"Our ref":"CBRE ref no.";
@@ -719,7 +719,7 @@ function wcfReportHtml(key="wcf"){
     <div class="wcf-rembox"><div class="wcf-remh">Remarks</div><div class="wcf-remb">${esc(w.remarks||"")}</div></div>`;
   return `<div class="wcf-page">
     <div style="text-align:right;min-height:58px">${companyLogo?`<img src="${companyLogo}" style="max-height:58px">`:""}</div>
-    <div class="wcf-title">${DOCS[key].title}</div>
+    ${DOCS[key].title?`<div class="wcf-title">${DOCS[key].title}</div>`:""}
     <table class="wcf-hd">${hdHtml}</table>
     <table class="wcf-tbl2"><thead><tr><th>S/N</th><th>Ref No.<br>(SOR/Star Rate)</th><th>Description</th><th>Quantity</th><th>UOM</th><th>Unit Price<br>($) (B)</th><th>Amount ($)<br>(C) = (A) x (B)</th><th>Type of Service</th><th>Adjustment<br>(%)</th><th>Total Amount ($)<br>(C) x (D)</th><th>Remarks</th></tr></thead>
     <tbody>${rows}</tbody>
