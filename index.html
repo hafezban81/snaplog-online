@@ -305,7 +305,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.21";
+const APP_VER="2026-12-06.22";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -692,10 +692,10 @@ function openWcfSheet(key="wcf"){
   $("#wcfSignBox").style.display=isCE?"":"none";
   const showS2=isCE&&!!(w.sign2Name||w.sign2Pos||w.sign2Date);
   $("#wcfSign2Box").style.display=showS2?"":"none";
-  const showP=isCE&&!!w.phone;
+  const showP=!!w.phone;
   $("#wcfPhoneBox").style.display=showP?"":"none";
-  $("#wcfPhoneBtn").style.display=isCE&&!showP?"":"none";
-  $("#wcfPhone").value=isCE?(w.phone||""):"";
+  $("#wcfPhoneBtn").style.display=!showP?"":"none";
+  $("#wcfPhone").value=w.phone||"";
   $("#wcfSign2Btn").style.display=isCE&&!showS2?"":"none";
   $("#wcfSign2Name").value=isCE?(w.sign2Name||""):"";$("#wcfSign2Pos").value=isCE?(w.sign2Pos||""):"";$("#wcfSign2Date").value=isCE?(w.sign2Date||""):"";
   $("#wcfSignName").value=isCE?(w.signName||""):"";$("#wcfSignPos").value=isCE?(w.signPos||""):"";$("#wcfSignDate").value=isCE?(w.signDate||""):"";
@@ -739,6 +739,7 @@ function wcfReportHtml(key="wcf"){
     <div style="font-size:11px;margin-top:16px">Yours faithfully,</div>
     <div style="display:flex;gap:24px;margin-top:16px;font-size:11px"><div style="flex:1"><div class="sigbox"></div>Name: ${esc(w.signName||"______________________")}<br>Position: ${esc(w.signPos||"______________________")}<br>Date: ${w.signDate?d2(w.signDate):"______________________"}</div>${w.sign2Name?`<div style="flex:1"><div class="sigbox"></div>Name: ${esc(w.sign2Name)}<br>Position: ${esc(w.sign2Pos||"______________________")}<br>Date: ${w.sign2Date?d2(w.sign2Date):"______________________"}</div>`:""}</div>`
     :`<div class="wcf-stmt">This is to confirm the above works have been carried out satisfactorily in accordance with the contract specifications.</div>
+    ${w.phone?`<div style="font-size:10px;margin-top:6px">Please contact the undersigned if you have any queries at ${esc(w.phone)}.</div>`:""}
     <div class="wcf-sign">
       <div><b>Completed by:</b><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
       <div><b>Verified by:</b><div class="sigbox"></div>Name / Position: ______________________<br>Date: ______________________</div>
