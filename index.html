@@ -305,7 +305,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-06.24";
+const APP_VER="2026-12-07.1";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -1358,9 +1358,75 @@ function zip(files,type="application/vnd.openxmlformats-officedocument.wordproce
   return new Blob([...parts,...cen,new Uint8Array(end.buffer)],{type});
 }
 const xe=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+// Word paragraph and table helpers. `cell` here is a table cell; the photo-grid cell() stays in scope outside buildDocx.
+const dPara=(t,o={})=>`<w:p><w:pPr>${o.keep?"<w:keepNext/>":""}${o.jc?`<w:jc w:val="${o.jc}"/>`:""}<w:spacing w:before="${o.before||0}" w:after="${o.after||60}"/></w:pPr><w:r><w:rPr>${o.b?"<w:b/>":""}${o.color?`<w:color w:val="${o.color}"/>`:""}<w:sz w:val="${o.sz||22}"/></w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r></w:p>`;
+const dLines=(lines,o={})=>{
+  const rPr=`${o.b?"<w:b/>":""}${o.color?`<w:color w:val="${o.color}"/>`:""}<w:sz w:val="${o.sz||22}"/>`;
+  const runs=lines.map((t,i)=>`${i?`<w:r><w:rPr>${rPr}</w:rPr><w:br/></w:r>`:""}<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`).join("");
+  return `<w:p><w:pPr>${o.jc?`<w:jc w:val="${o.jc}"/>`:""}<w:spacing w:before="${o.before||0}" w:after="${o.after||60}"/></w:pPr>${runs}</w:p>`;
+};
+const dBd='<w:tblBorders>'+["top","left","bottom","right","insideH","insideV"].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="BFC5D0"/>`).join("")+'</w:tblBorders>';
+const dCell=(w,inner,shade)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${shade?`<w:shd w:val="clear" w:color="auto" w:fill="${shade}"/>`:""}</w:tcPr>${inner}</w:tc>`;
+const dTbl=(cols,rows)=>`<w:tbl><w:tblPr><w:tblW w:w="${cols.reduce((a,b)=>a+b,0)}" w:type="dxa"/>${dBd}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${cols.map(c=>`<w:gridCol w:w="${c}"/>`).join("")}</w:tblGrid>${rows.map(r=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${r}</w:tr>`).join("")}</w:tbl>`;
+const docxDate=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"}).replace(/ /g,"-"):"";
+// Line to sign on, standing in for the printed signature box.
+const sigLine=()=>`<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr><w:spacing w:before="400" w:after="60"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve"> </w:t></w:r></w:p>`;
+// One printed form (CE or WCF) as Word XML. Empty when that form is off.
+// CE comes out with no title and no PO number. Unit price is the plain rate.
+function docxSection(pr,key){
+  const w=pr[key];
+  if(!w||!w.on)return"";
+  const isCE=key==="ce";
+  const L=wcfLines(pr,key),date=wcfDate(pr,key);
+  let body="";
+  if(!isCE)body+='<w:p><w:pPr><w:spacing w:before="120" w:after="200"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:u w:val="single"/><w:sz w:val="26"/></w:rPr><w:t>Work Completion Form</w:t></w:r></w:p>';
+  const hd=isCE
+    ?[["Our Ref: ",w.ref],["Date: ",docxDate(w.qdate||todayISO())],["Attention: ",w.req],["RE: ",w.job]]
+    :[["CBRE Ref. No.: ",w.ref],["Requested By: ",w.req],["JTC PO Number: ",w.po],["Service Date: ",docxDate(date)],["Description: ",w.job],["Location: ",w.loc]];
+  hd.forEach(([k,v])=>{body+=dPara(k+(v||""),{sz:17,after:20})});
+  // CE columns are wide enough for the printed header words. WCF keeps the old widths.
+  const cols=isCE?[430,1115,1347,730,530,790,980,820,900,1176,720]:[450,900,1650,800,600,850,950,900,700,1000,738];
+  const rowN=(vals,head,aligns)=>vals.map((v,k)=>dCell(cols[k],dPara(String(v),{sz:16,after:0,b:head,color:head?"FFFFFF":undefined,jc:!head&&aligns?aligns[k]:undefined}),head?"1C3D7A":null)).join("");
+  const heads=["S/N","Ref No. (SOR/Star Rate)","Description","Quantity","UOM","Unit Price ($)","Amount ($)","Type of Service","Adj. (%)","Total ($)","Remarks"];
+  const ceHeads=[["S/N"],["Ref No.","(SOR/Star Rate)"],["Description"],["Quantity"],["UOM"],["Unit Price","($) (B)"],["Amount ($)","(C) = (A) x (B)"],["Type of","Service"],["Adjustment","(%)"],["Total Amount ($)","(C) x (D)"],["Remarks"]];
+  const aligns=isCE?["center",null,null,"right","center","right","right",null,"center","right",null]:null;
+  const show=n=>isCE?"$ "+money2(n):money2(n);
+  const blankRow=rowN(Array(11).fill(""),false,aligns);
+  const lines=L.map(l=>rowN([l.no,l.sor,l.name,l.qty,l.uom,show(l.price),show(l.amt),l.type,l.missing?"\u2013":l.pct,show(l.tot),l.remarks],false,aligns));
+  const headRow=isCE?ceHeads.map((parts,k)=>dCell(cols[k],dLines(parts,{b:1,sz:14,color:"FFFFFF",after:40,jc:"center"}),"1C3D7A")).join(""):rowN(heads,true);
+  body+=dTbl(cols,[headRow,...lines,...Array(Math.max(0,5-L.length)).fill(blankRow),
+    `<w:tc><w:tcPr><w:tcW w:w="${cols.slice(0,9).reduce((a,b)=>a+b,0)}" w:type="dxa"/><w:gridSpan w:val="9"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">Total Amount (Before GST)</w:t></w:r></w:p></w:tc>`+
+    dCell(cols[9],dPara("$ "+money2(wcfGrand(L)),{b:1,sz:16,after:0,jc:isCE?"right":undefined}),null)+dCell(cols[10],dPara("",{sz:16,after:0}),null)]);
+  if(isCE){
+    body+=dPara("If the amount is agreeable to you, kindly issue a Purchase Order for us to proceed with the services. Thank you.",{sz:20,before:200});
+    body+=dPara("Note:",{b:1,sz:18,before:160,after:20});
+    body+=dPara("The above quote is subject to the prevailing Goods and Services Tax (GST) in Singapore.",{sz:18,after:20});
+    body+=dPara("Payment term is 30 days from the date of invoice.",{sz:18,after:20});
+    if(w.phone)body+=dPara("Please contact the undersigned if you have any queries at "+w.phone+".",{sz:18,after:20});
+    body+=dPara("Yours faithfully,",{sz:22,before:220});
+    const sig=(name,pos,dt)=>sigLine()+dPara("Name: "+(name||"______________________"),{sz:20,after:20})+dPara("Position: "+(pos||"______________________"),{sz:20,after:20})+dPara("Date: "+(dt?docxDate(dt):"______________________"),{sz:20,after:40});
+    if(w.sign2Name){
+      body+=`<w:tbl><w:tblPr><w:tblW w:w="9538" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4769"/><w:gridCol w:w="4769"/></w:tblGrid><w:tr>`+
+        dCell(4769,sig(w.signName,w.signPos,w.signDate),null)+
+        dCell(4769,sig(w.sign2Name,w.sign2Pos,w.sign2Date),null)+`</w:tr></w:tbl>`;
+    }else body+=sig(w.signName,w.signPos,w.signDate);
+  }else{
+    body+=dPara("This is to confirm the above works have been carried out satisfactorily in accordance with the contract specifications.",{sz:18,before:120});
+    if(w.phone)body+=dPara("Please contact the undersigned if you have any queries at "+w.phone+".",{sz:18,before:60});
+    const signCol=title=>dPara(title,{b:1,sz:20,before:280,after:40})+sigLine()+dPara("Name / Position: ______________________",{sz:20,after:20})+dPara("Date: ______________________",{sz:20,after:40});
+    body+=`<w:tbl><w:tblPr><w:tblW w:w="9538" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4769"/><w:gridCol w:w="4769"/></w:tblGrid><w:tr>`+
+      dCell(4769,signCol("Completed by:"),null)+
+      dCell(4769,signCol("Verified by:"),null)+`</w:tr></w:tbl>`;
+    body+=dPara("Certified Job Completed & Costing correct by:",{b:1,sz:20,before:300,after:40});
+    body+=dPara("Name / Signature (JTC Officer): ______________________   Date: ______________",{sz:20,before:40});
+    body+=dPara("Remarks: "+(w.remarks||""),{sz:20,before:200});
+  }
+  return body;
+}
 const imgSize=d=>new Promise(r=>{const i=new Image();i.onload=()=>r([i.naturalWidth,i.naturalHeight]);i.onerror=()=>r([4,3]);i.src=d});
 async function buildDocx(pr,its){
   const media=[];let did=1;
+  const para=dPara,cell=dCell,tbl=dTbl;
   async function pic(p,maxW,maxH,noCap){
     const [w,h]=await imgSize(p.d),k=Math.min(maxW/w,maxH/h),cx=Math.round(w*k),cy=Math.round(h*k);
     media.push({name:"word/media/img"+(media.length+1)+".jpg",data:await photoBytes(p.path)});
@@ -1368,32 +1434,18 @@ async function buildDocx(pr,its){
     const cap=(cfg.stamp&&!noCap)?para(fmt(p.t),{sz:16,color:"666666",after:40}):"";
     return cap+`<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Photo ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="img${id}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
   }
-  const para=(t,o={})=>`<w:p><w:pPr>${o.keep?"<w:keepNext/>":""}<w:spacing w:before="${o.before||0}" w:after="${o.after||60}"/></w:pPr><w:r><w:rPr>${o.b?"<w:b/>":""}${o.color?`<w:color w:val="${o.color}"/>`:""}<w:sz w:val="${o.sz||22}"/></w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r></w:p>`;
-  const bd='<w:tblBorders>'+["top","left","bottom","right","insideH","insideV"].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="BFC5D0"/>`).join("")+'</w:tblBorders>';
-  const cell=(w,inner,shade)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${shade?`<w:shd w:val="clear" w:color="auto" w:fill="${shade}"/>`:""}</w:tcPr>${inner}</w:tc>`;
-  const tbl=(cols,rows)=>`<w:tbl><w:tblPr><w:tblW w:w="${cols.reduce((a,b)=>a+b,0)}" w:type="dxa"/>${bd}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${cols.map(c=>`<w:gridCol w:w="${c}"/>`).join("")}</w:tblGrid>${rows.map(r=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${r}</w:tr>`).join("")}</w:tbl>`;
   let body="";
-  if(pr.wcf&&pr.wcf.on){
-    const L=wcfLines(pr),w=pr.wcf,date=wcfDate(pr);
+  // Same order as the printed report: CE, then WCF. Each form starts on its own page,
+  // and the photo report starts on a new page after them.
+  const pageBreak='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+  for(const key of ["ce","wcf"]){
+    const sec=docxSection(pr,key);
+    if(!sec)continue;
     if(companyLogo){const lg=await pic({d:companyLogo,path:"_company/logo.jpg"},1800000,700000,true);body+=lg.replace('<w:pPr><w:spacing w:after="60"/></w:pPr>','<w:pPr><w:spacing w:after="60"/><w:jc w:val="right"/></w:pPr>')}
-    body+='<w:p><w:pPr><w:spacing w:before="120" w:after="200"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:u w:val="single"/><w:sz w:val="26"/></w:rPr><w:t>Work Completion Form</w:t></w:r></w:p>';
-    const d2=d=>d?new Date(d+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"}).replace(/ /g,"-"):"";
-    [["CBRE Ref. No.: ",w.ref],["Requested By: ",w.req],["JTC PO Number: ",w.po],["Service Date: ",d2(date)],["Description: ",w.job],["Location: ",w.loc]].forEach(([k,v])=>{body+=para(k+(v||""),{sz:17,after:20})});
-    const cols=[450,900,1650,800,600,850,950,900,700,1000,738];
-    const rowN=(vals,hd)=>vals.map((v,k)=>cell(cols[k],para(String(v),{sz:16,after:0,b:hd,color:hd?"FFFFFF":undefined}),hd?"1C3D7A":null)).join("");
-    const blankRow=rowN(Array(11).fill(""),false);
-    const lines=L.map(l=>rowN([l.no,l.sor,l.name,l.qty,l.uom,money2(l.price),money2(l.amt),l.type,l.missing?"–":l.pct,money2(l.tot),l.remarks],false));
-    body+=tbl(cols,[rowN(["S/N","Ref No. (SOR/Star Rate)","Description","Quantity","UOM","Unit Price ($)","Amount ($)","Type of Service","Adj. (%)","Total ($)","Remarks"],true),...lines,...Array(Math.max(0,5-L.length)).fill(blankRow),
-      `<w:tc><w:tcPr><w:tcW w:w="${cols.slice(0,9).reduce((a,b)=>a+b,0)}" w:type="dxa"/><w:gridSpan w:val="9"/></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">Total Amount (Before GST)</w:t></w:r></w:p></w:tc>`+
-      cell(cols[9],para("$ "+money2(wcfGrand(L)),{b:1,sz:16,after:0}),null)+cell(cols[10],para("",{sz:16,after:0}),null)]);
-    body+=para("This is to confirm the above works have been carried out satisfactorily in accordance with the contract specifications.",{sz:18,before:120});
-    body+=`<w:tbl><w:tblPr><w:tblW w:w="9538" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4769"/><w:gridCol w:w="4769"/></w:tblGrid><w:tr>`+
-      cell(4769,para("Completed by: ______________________",{sz:20,before:360})+para("Date: ______________",{sz:20}),null)+
-      cell(4769,para("Verified by: ______________________",{sz:20,before:360})+para("Date: ______________",{sz:20}),null)+`</w:tr></w:tbl>`;
-    body+=para("Certified Job Completed & Costing correct by: ______________________   Date: ______________",{sz:20,before:300});
-    body+=para("Remarks: "+(w.remarks||""),{sz:20,before:200});
-    body+='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+    body+=sec;
+    if(key==="ce"&&pr.wcf&&pr.wcf.on)body+=pageBreak;
   }
+  if((pr.ce&&pr.ce.on)||(pr.wcf&&pr.wcf.on))body+=pageBreak;
   body+=para(pr.name,{b:1,sz:36,after:40})+para(cfg.bl+" / "+cfg.al+" photo report"+(cfg.stamp?" · "+fmt(view==="report"?reportT:Date.now()):""),{color:"666666",after:200});
   let n=0;
   for(const i of its){
@@ -1433,7 +1485,7 @@ async function fullBackup(only){
   try{
     busy("Preparing…");
     await loadRates();
-    const prs=only?[only]:J(await sb.from("snaplog_projects").select("id,name,wcf,labels").is("deleted_at",null).order("created_at"));
+    const prs=only?[only]:J(await sb.from("snaplog_projects").select("id,name,wcf,ce,labels").is("deleted_at",null).order("created_at"));
     let pi=0;
     for(const pr of prs){
       pi++;applyLabels(pr);
