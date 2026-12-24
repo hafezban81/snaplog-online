@@ -8,7 +8,12 @@
 <link rel="icon" type="image/png" href="icon-192.png?v=2">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png?v=2">
 <meta name="theme-color" content="#2563eb">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap">
+<link rel="preconnect" href="https://bhhpyhocacoldqiaxdql.supabase.co">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap"></noscript>
 <link rel="manifest" href="manifest.json">
 <title>SnapLog Online</title>
 <meta name="apple-mobile-web-app-title" content="SnapLog Online">
@@ -305,7 +310,7 @@ let reportT=Date.now();
 const toLocalInput=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
 
 /* ---------- Supabase ---------- */
-const APP_VER="2026-12-07.1";
+const APP_VER="2026-12-24.1";
 const SB_URL="https://bhhpyhocacoldqiaxdql.supabase.co";
 const SB_KEY="sb_publishable_xem6cdCls26YXIsd_ITGlw_DyXCkKqW";
 const BUCKET="photos",DOMAIN="@snaplog.app",DOMAINS=["@snaplog.app","@snaplog.online"];
@@ -385,10 +390,16 @@ async function home(){
   $("#back").style.display="none";$("#mark").style.display="";$("#title").innerHTML='<span class="sn">Snap</span><span class="lg">Log</span> <span class="on">Online</span>';$("#title").classList.add("wa");
   $("#fab").style.display="";$("#fab").textContent="＋ New project";
   busy("Loading…");
-  const all=J(await sb.from("snaplog_projects").select("id,name,created_at,folder,sort_order,labels,snaplog_items(id,snaplog_photos(kind))").is("deleted_at",null).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}));
+  // Active projects only. folder can be NULL (unfiled / Others); PostgREST .neq excludes NULLs,
+  // so keep those rows with an explicit OR. Archive count is a separate lightweight query.
+  const [activeRes,archRes]=await Promise.all([
+    sb.from("snaplog_projects").select("id,name,created_at,folder,sort_order,labels,snaplog_items(id,snaplog_photos(kind))").is("deleted_at",null).or(`folder.is.null,folder.neq.${ARCHIVE}`).order("sort_order",{ascending:true,nullsFirst:false}).order("created_at",{ascending:false}),
+    sb.from("snaplog_projects").select("id",{count:"exact",head:true}).is("deleted_at",null).eq("folder",ARCHIVE)
+  ]);
+  const ps=J(activeRes);
+  if(archRes.error)throw archRes.error;
   busy(false);
-  const archN=all.filter(p=>p.folder===ARCHIVE).length;
-  const ps=all.filter(p=>p.folder!==ARCHIVE);
+  const archN=archRes.count||0;
   const has=(i,k)=>i.snaplog_photos.some(x=>x.kind===k);
   const mkRows=()=>ps.map(p=>{const li=p.snaplog_items;const b=li.filter(i=>has(i,"before")).length,a=li.filter(i=>has(i,"after")).length;
     return {p,n:li.length,b,a,pct:li.length?Math.round(a/li.length*100):0,done:li.length>0&&a===li.length};});
@@ -526,22 +537,54 @@ async function openProject(id){
   busy("Loading…");
   const r=await sb.from("snaplog_projects").select("id,name,wcf,ce,labels,folder,kind").eq("id",id).maybeSingle();
   proj=r.data;if(!proj){busy(false);return home()}applyLabels(proj);
-  view="proj";filter="all";await Promise.all([loadItems(),loadRates()]);busy(false);renderProject();
+  view="proj";filter="all";await Promise.all([loadItems(),ratesReady]);busy(false);renderProject();
 }
 async function loadItems(){items=await fetchItems(proj.id)}
 
 /* ---------- WCF (optional work completion form) ---------- */
 let companyLogo=null;
+let bootGen=0,logoGen=0;
+let ratesReady=Promise.resolve(),sorReady=Promise.resolve(),logoReady=Promise.resolve();
+const SOR_CACHE="snaplog_sor_cache",RATES_CACHE="snaplog_wcf_rates_cache";
+function readRowsCache(key){
+  try{
+    const raw=localStorage.getItem(key);if(!raw)return null;
+    const o=JSON.parse(raw);
+    if(!o||typeof o.t!=="number"||!Array.isArray(o.rows))return null;
+    return o;
+  }catch{return null}
+}
+function writeRowsCache(key,rows){
+  try{localStorage.setItem(key,JSON.stringify({t:Date.now(),rows}))}
+  catch{}
+}
+function resetCatalogState(){
+  bootGen++;logoGen++;
+  rates=[];sorRows=[];
+  if(companyLogo){try{URL.revokeObjectURL(companyLogo)}catch{}companyLogo=null}
+  ratesReady=Promise.resolve();sorReady=Promise.resolve();logoReady=Promise.resolve();
+}
 async function loadLogo(){
-  try{const b=J(await sb.storage.from(BUCKET).download("_company/logo.jpg"));if(companyLogo)URL.revokeObjectURL(companyLogo);companyLogo=URL.createObjectURL(b)}
-  catch{companyLogo=null}
+  const g=++logoGen,gen=bootGen;
+  try{
+    const b=J(await sb.storage.from(BUCKET).download("_company/logo.jpg"));
+    if(g!==logoGen||gen!==bootGen)return;
+    if(companyLogo)URL.revokeObjectURL(companyLogo);
+    companyLogo=URL.createObjectURL(b);
+  }catch{
+    if(g!==logoGen||gen!==bootGen)return;
+    if(companyLogo){try{URL.revokeObjectURL(companyLogo)}catch{}}
+    companyLogo=null;
+  }
 }
 async function uploadLogo(file){
   busy("Uploading logo…");
   try{
     const blob=await compress(file);
     J(await sb.storage.from(BUCKET).upload("_company/logo.jpg",blob,{contentType:"image/jpeg",upsert:true}));
-    logAct("Changed company logo","");await loadLogo();
+    logAct("Changed company logo","");
+    logoReady=loadLogo();
+    await logoReady;
   }catch(e){alert("Could not upload the logo: "+(e.message||e))}
   finally{busy(false)}
   wcfLogoShow();
@@ -551,22 +594,62 @@ function wcfLogoShow(){
   $("#wcfLogoIn").style.display=isAdmin?"":"none";
 }
 $("#wcfLogoIn").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)uploadLogo(f)};
+async function fetchRates(){
+  return J(await sb.from("snaplog_wcf_rates").select("work_type,adj_pct,effective_from").order("effective_from",{ascending:false}));
+}
+async function fetchSor(){
+  // Supabase returns at most 1000 rows per request, so page through the table
+  let all=[],from=0;
+  while(true){
+    const page=J(await sb.from("snaplog_sor").select("section,ref,description,uom,rate").order("id").range(from,from+999));
+    all=all.concat(page);
+    if(page.length<1000)break;
+    from+=1000;
+  }
+  return all;
+}
 async function loadRates(){
-  try{rates=J(await sb.from("snaplog_wcf_rates").select("work_type,adj_pct,effective_from").order("effective_from",{ascending:false}))}
-  catch{rates=[]}
+  const gen=bootGen;
+  const cached=readRowsCache(RATES_CACHE);
+  if(cached)rates=cached.rows;
+  const refresh=async()=>{
+    try{
+      const rows=await fetchRates();
+      if(gen!==bootGen)return;
+      rates=rows;
+      writeRowsCache(RATES_CACHE,rows);
+    }catch{
+      if(gen!==bootGen)return;
+      if(!cached)rates=[];
+    }
+  };
+  // Repeat visits: use cache immediately, then refresh quietly in the background.
+  if(cached){
+    refresh();
+    return;
+  }
+  await refresh();
 }
 async function loadSor(){
-  // Supabase returns at most 1000 rows per request, so page through the table
-  try{
-    let all=[],from=0;
-    while(true){
-      const page=J(await sb.from("snaplog_sor").select("section,ref,description,uom,rate").order("id").range(from,from+999));
-      all=all.concat(page);
-      if(page.length<1000)break;
-      from+=1000;
+  const gen=bootGen;
+  const cached=readRowsCache(SOR_CACHE);
+  if(cached)sorRows=cached.rows;
+  const refresh=async()=>{
+    try{
+      const rows=await fetchSor();
+      if(gen!==bootGen)return;
+      sorRows=rows;
+      writeRowsCache(SOR_CACHE,rows);
+    }catch{
+      if(gen!==bootGen)return;
+      if(!cached)sorRows=[];
     }
-    sorRows=all;
-  }catch{sorRows=[]}
+  };
+  if(cached){
+    refresh();
+    return;
+  }
+  await refresh();
 }
 function sorSearch(q){
   const t=(q||"").toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -632,7 +715,7 @@ function wcfRenderDraft(){
   box.querySelectorAll(".wrow").forEach((row,n)=>{
     row.querySelectorAll("[data-k]").forEach(el=>{
       const sync=()=>{const k=el.dataset.k;wcfDraft[n][k]=(k==="qty"||k==="price")?(parseFloat(el.value)||0):el.value;wcfTotal()};
-      el.oninput=()=>{sync();if(el.dataset.k==="sor"||el.dataset.k==="desc")showSorSugg(row,n,el.value)};
+      el.oninput=()=>{sync();if(el.dataset.k==="sor"||el.dataset.k==="desc"){const q=el.value;Promise.resolve(sorReady).then(()=>{if(row.isConnected)showSorSugg(row,n,el.value||q)})}};
       el.onchange=sync;
       el.onblur=()=>setTimeout(()=>{const b=row.querySelector(".sugg");if(b)b.style.display="none"},200);
     });
@@ -677,7 +760,8 @@ function showSorSugg(row,n,q){
 // Suggest SOR items for a photo item: open the CE form with a new line whose
 // search is the item's name and notes. Words that never appear in the SOR are
 // dropped, so "water seepage" does not block "glass panes silicone".
-function suggestSorForItem(id){
+async function suggestSorForItem(id){
+  await Promise.all([sorReady,ratesReady,logoReady]);
   const it=items.find(x=>x.id===id);
   if(!it)return;
   const text=[it.name,it.notes].filter(Boolean).join(" ").trim();
@@ -689,7 +773,7 @@ function suggestSorForItem(id){
     const common=cnt.reduce((a,b)=>b[1]>a[1]?b:a)[0];
     useful=useful.filter(w=>w!==common);
   }
-  openWcfSheet("ce");
+  await openWcfSheet("ce");
   wcfDraft.push({sor:"",desc:text,type:"",qty:0,uom:"",price:0,remarks:""});
   wcfRenderDraft();
   const n=wcfDraft.length-1;
@@ -697,7 +781,8 @@ function suggestSorForItem(id){
   if(row)showSorSugg(row,n,useful.join(" "));
   if(!useful.length)alert("None of the words in this item's name or notes appear in the Schedule of Rates. Type a different description in the new line.");
 }
-function openWcfSheet(key="wcf"){
+async function openWcfSheet(key="wcf"){
+  await Promise.all([ratesReady,sorReady,logoReady]);
   docKey=key;const nm=DOCS[key].name;
   // First WCF on a project that has a CE: start from the CE. Nothing is saved until Save is pressed.
   // Service date, PO no. and location are left blank because they belong to the work done.
@@ -1311,7 +1396,8 @@ async function openEditor(id,k,n){
 
 /* ---------- report (print / save as PDF) ---------- */
 function stampImg(p){return `<div class="ps"><img src="${p.d}">${cfg.stamp?`<span class="pst">${fmt(p.t)}</span>`:""}</div>`}
-function report(){
+async function report(){
+  await Promise.all([ratesReady,logoReady]);
   if(view!=="report")reportT=Date.now();
   view="report";
   $("#fab").style.display="none";
@@ -1476,7 +1562,7 @@ async function buildDocx(pr,its){
     ...media];
   return zip(files);
 }
-async function exportDocx(){busy("Building Word file…");try{dl(await buildDocx(proj,items),safe(proj.name)+" - photo report.docx")}finally{busy(false)}}
+async function exportDocx(){busy("Building Word file…");try{await Promise.all([ratesReady,logoReady]);dl(await buildDocx(proj,items),safe(proj.name)+" - photo report.docx")}finally{busy(false)}}
 
 /* ---------- Full backup (admin): folder per project, photos + originals + Word report ---------- */
 async function fullBackup(only){
@@ -1484,7 +1570,7 @@ async function fullBackup(only){
   const files=[],names=new Set();
   try{
     busy("Preparing…");
-    await loadRates();
+    await Promise.all([ratesReady,logoReady]);
     const prs=only?[only]:J(await sb.from("snaplog_projects").select("id,name,wcf,ce,labels").is("deleted_at",null).order("created_at"));
     let pi=0;
     for(const pr of prs){
@@ -1691,8 +1777,16 @@ $("#jsonbk").onclick=()=>{$("#menu").classList.remove("on");exportJson()};
 $("#jsonin").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("#menu").classList.remove("on");await importJson(f)};
 
 /* ---------- login + start ---------- */
-function showLogin(){me=null;isAdmin=false;$("#login").classList.add("on");$("#main").innerHTML="";$("#fab").style.display="none";$("#back").style.display="none";$("#lp").value=""}
-async function afterLogin(u){me=u;isAdmin=(u.email||"").toLowerCase()==="admin"+DOMAIN;$("#login").classList.remove("on");await Promise.all([loadRates(),loadSor(),loadLogo()]);await home()}
+function showLogin(){me=null;isAdmin=false;resetCatalogState();$("#wcfm").classList.remove("on");$("#login").classList.add("on");$("#main").innerHTML="";$("#fab").style.display="none";$("#back").style.display="none";$("#lp").value=""}
+async function afterLogin(u){
+  me=u;isAdmin=(u.email||"").toLowerCase()==="admin"+DOMAIN;$("#login").classList.remove("on");
+  bootGen++;
+  const hp=home();
+  ratesReady=loadRates();
+  sorReady=loadSor();
+  logoReady=loadLogo();
+  await hp;
+}
 $("#lbtn").onclick=async()=>{
   const u=$("#lu").value.trim().toLowerCase().replace(/\s+/g,""),p=$("#lp").value;
   if(!u||!p)return;
